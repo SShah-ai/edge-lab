@@ -1,0 +1,24 @@
+# Python virtual environment (local to each laptop, rebuilt from pyproject.toml)
+.venv/
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+
+# Packaging output
+build/
+dist/
+*.egg-info/
+
+# Test caches
+.pytest_cache/
+
+# vim swap files
+*.swp
+*.swo
+
+# Cluster credentials and secrets: never commit
+kubeconfig*
+*.kubeconfig
+node-token
+.env
