@@ -1,1 +1,1 @@
-"""edgelab: edge and cloud testbed for low-latency IoT and AR offload."""
+"""edgelab: edge and cloud testbed for the facility edge of a liquid-cooled AI data hall."""

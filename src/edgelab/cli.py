@@ -33,7 +33,7 @@ def register_commands(subparsers) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="edgelab",
-        description="Edge and cloud testbed for low-latency IoT and AR offload.",
+        description="Edge and cloud testbed for the facility edge of a liquid-cooled AI data hall.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     register_commands(subparsers)
