@@ -4,6 +4,8 @@ import argparse
 from collections.abc import Sequence
 from importlib.metadata import version as package_version
 
+from edgelab import sim
+
 
 def cmd_version(args: argparse.Namespace) -> int:
     """Print the installed package version."""
@@ -25,8 +27,7 @@ def register_commands(subparsers) -> None:
     here stays cheap and `edgelab --help` works without every library installed.
     """
     register_version(subparsers)
-    # Later milestones add one line per feature module, for example:
-    # ar_server.register(subparsers)
+    sim.register(subparsers)
 
 
 def build_parser() -> argparse.ArgumentParser:

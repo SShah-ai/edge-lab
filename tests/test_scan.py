@@ -1,0 +1,64 @@
+"""Tests for the vPLC scan cycle and the coolant control program."""
+
+import pytest
+
+from edgelab.plant.coolant import CoolantLoop, CoolantLoopParams, operating_point
+from edgelab.vplc.pid import PID, lambda_tuning
+from edgelab.vplc.scan import CoolantControl, LocalCoolantIO, ScanCycle
+
+
+class RecordingIO:
+    def __init__(self):
+        self.calls = []
+
+    def read_inputs(self):
+        self.calls.append("read")
+        return {"x": 1.0}
+
+    def write_outputs(self, outputs):
+        self.calls.append(("write", dict(outputs)))
+
+
+class DoublingProgram:
+    def __init__(self, io):
+        self.io = io
+
+    def run(self, inputs, dt):
+        self.io.calls.append("run")
+        return {"y": 2 * inputs["x"]}
+
+
+def test_scan_reads_then_runs_then_writes():
+    io = RecordingIO()
+    tags = ScanCycle(io, DoublingProgram(io)).scan()
+    assert io.calls == ["read", "run", ("write", {"y": 2.0})]
+    assert tags == {"x": 1.0, "y": 2.0}
+
+
+def test_local_io_exposes_plant_tags_and_drives_valve():
+    loop = CoolantLoop()
+    io = LocalCoolantIO(loop)
+    assert set(io.read_inputs()) == {"supply_temp_c", "return_temp_c", "flow_kg_s"}
+    io.write_outputs({"valve_cmd": 0.3})
+    assert loop.valve == 0.3
+
+
+def test_too_warm_opens_the_valve():
+    pid = PID(kp=0.1)
+    out = CoolantControl(35.0, pid).run({"supply_temp_c": 37.0}, 0.1)
+    assert out["valve_cmd"] == pytest.approx(0.2)
+
+
+def test_closed_loop_returns_to_setpoint():
+    params = CoolantLoopParams(initial_supply_c=37.0)  # start 2 K too warm
+    loop = CoolantLoop(params)
+    loop.set_heat_load(params.design_load_w)
+    valve, gain, tau = operating_point(params, 35.0, params.design_load_w)
+    pid = PID(*lambda_tuning(gain, tau, 60.0))
+    pid.reset(valve)
+    cycle = ScanCycle(LocalCoolantIO(loop), CoolantControl(35.0, pid), 0.1)
+    for _ in range(12_000):  # 20 simulated minutes
+        cycle.scan()
+        loop.step(0.1)
+    assert loop.supply_c == pytest.approx(35.0, abs=0.05)
+    assert loop.valve == pytest.approx(valve, abs=0.01)

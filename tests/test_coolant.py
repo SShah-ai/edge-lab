@@ -2,7 +2,7 @@
 
 import pytest
 
-from edgelab.plant.coolant import CoolantLoop, CoolantLoopParams
+from edgelab.plant.coolant import CoolantLoop, CoolantLoopParams, operating_point
 
 P = CoolantLoopParams()
 C = P.thermal_capacity_j_per_k
@@ -88,3 +88,11 @@ def test_euler_diverges_when_dt_too_large():
     for _ in range(5):
         loop.step(400.0)
     assert abs(loop.supply_c - 30.0) > 1000.0
+
+
+def test_operating_point_at_design_load():
+    valve, gain, tau = operating_point(P, 35.0, P.design_load_w)
+    # approach = 35 + 10 - 32 = 13 K; valve = 400 kW / (50 kW/K * 13 K)
+    assert valve == pytest.approx(400_000 / (50_000 * 13))
+    assert gain == pytest.approx(-13 / valve)  # about -21 K per full stroke
+    assert tau == pytest.approx(C / (valve * 50_000))  # about 135 s

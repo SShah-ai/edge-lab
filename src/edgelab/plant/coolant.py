@@ -94,3 +94,24 @@ class CoolantLoop:
             raise ValueError(f"dt must be positive, got {dt}")
         net_heat_w = self.heat_load_w - self.heat_removed_w
         self.supply_c += dt * net_heat_w / self.params.thermal_capacity_j_per_k
+
+
+def operating_point(
+    params: CoolantLoopParams, supply_c: float, heat_load_w: float
+) -> tuple[float, float, float]:
+    """Linearise the loop around a steady state, for controller tuning.
+
+    Returns (valve, gain_k_per_valve, time_constant_s):
+      valve  that holds supply_c steady at this load,
+      gain   change in steady supply temperature per unit of valve opening,
+      tau    time constant of the loop at that valve position.
+    From steady state Q = u * G_max * (T_s + Q / (m_dot * cp) - T_fw).
+    """
+    rise = heat_load_w / (params.design_flow_kg_s * params.cp_j_per_kg_k)
+    approach = supply_c + rise - params.facility_water_c
+    if heat_load_w <= 0.0 or approach <= 0.0:
+        raise ValueError("no steady state with heat removal at this point")
+    valve = heat_load_w / (params.hx_conductance_max_w_per_k * approach)
+    gain = -approach / valve
+    tau = params.thermal_capacity_j_per_k / (valve * params.hx_conductance_max_w_per_k)
+    return valve, gain, tau
