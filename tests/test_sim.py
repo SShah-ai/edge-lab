@@ -27,3 +27,9 @@ def test_cli_sim_prints_summary(capsys, tmp_path):
     out = capsys.readouterr().out
     assert "max |error|" in out
     assert out_file.read_text().startswith("t_s,load_w,supply_temp_c")
+
+
+def test_default_tuning_meets_requirement():
+    # Requirement from the tuning runs: max |error| under 1 K, for every seed.
+    for seed in range(5):
+        assert simulate(seed=seed).max_abs_error_k < 1.0

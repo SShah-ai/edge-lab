@@ -18,6 +18,11 @@ from edgelab.vplc.scan import CoolantControl, LocalCoolantIO, ScanCycle
 SETPOINT_C = 35.0
 BAND_K = 0.5
 
+# Default PI tuning, chosen from `edgelab sim` runs (see docs/tuning.md).
+# Requirement: max |error| under 1 K with the least valve travel. The worst case
+# is the idle-to-training load step, identical for every seed. 25 s keeps a
+# margin below 1 K for sensor noise and delay that the model does not include yet.
+DEFAULT_LAMBDA_S = 25
 
 @dataclass(frozen=True)
 class SimResult:
@@ -32,7 +37,7 @@ class SimResult:
 
 
 def simulate(
-    lambda_s: float = 60.0,
+    lambda_s: float = DEFAULT_LAMBDA_S,
     seed: int = 0,
     scan_period_s: float = 0.1,
     setpoint_c: float = SETPOINT_C,
@@ -101,8 +106,8 @@ def register(subparsers) -> None:
     parser = subparsers.add_parser(
         "sim", help="Run plant and vPLC together, faster than real time"
     )
-    parser.add_argument("--lambda", dest="lambda_s", type=float, default=60.0,
-                        help="closed-loop time constant for PI tuning, seconds (default 60)")
+    parser.add_argument("--lambda", dest="lambda_s", type=float, default=DEFAULT_LAMBDA_S,
+                        help=f"closed-loop time constant for PI tuning, seconds (default {DEFAULT_LAMBDA_S:g})")
     parser.add_argument("--seed", type=int, default=0, help="load profile seed (default 0)")
     parser.add_argument("--scan-ms", type=float, default=100.0,
                         help="vPLC scan period in milliseconds (default 100)")
