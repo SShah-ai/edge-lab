@@ -25,6 +25,6 @@ every scenario; random inference bursts are smaller and mostly absorbed by the
 coolant's thermal mass.
 
 Requirement: max error under 1 K with the least valve travel. Chosen: lambda =
-CHOSEN s, which keeps a margin below 1 K for sensor noise and measurement delay
+25 s (measured: max error 0.880 K, rms 0.247 K, 9.0 % outside +/-0.5 K, 2.49 valve strokes), which keeps a margin below 1 K for sensor noise and measurement delay
 that the model does not include yet. No delay or noise is modelled in these
 runs; revisit after the WAN experiments.
