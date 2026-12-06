@@ -1,0 +1,82 @@
+"""Plant server and vPLC I/O talking Modbus TCP over 127.0.0.1."""
+
+import asyncio
+import socket
+import threading
+import time
+
+import pytest
+
+from edgelab.cli import main
+from edgelab.plant.coolant import CoolantLoop
+from edgelab.plant.load_profile import Idle, LoadProfile
+from edgelab.plant.server import CoolantPlantDevice, serve
+from edgelab.vplc.modbus_io import ModbusCoolantIO
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+def plant():
+    """Run a plant server in a background thread for a few seconds."""
+    loop = CoolantLoop()
+    device = CoolantPlantDevice(loop, LoadProfile(loop.params.design_load_w, segments=(Idle(60.0),)),
+                                watchdog_s=0.3)
+    port = free_port()
+    thread = threading.Thread(
+        target=asyncio.run, args=(serve(device, port=port, step_s=0.05, duration_s=3.0),), daemon=True
+    )
+    thread.start()
+    io = ModbusCoolantIO("127.0.0.1", port, timeout_s=0.5)
+    for _ in range(50):  # wait until the server is listening
+        try:
+            io.connect()
+            break
+        except ConnectionError:
+            time.sleep(0.05)
+    else:
+        pytest.fail("plant server did not start")
+    yield device, io
+    io.close()
+    thread.join(timeout=5)
+
+
+def test_read_inputs_over_modbus(plant):
+    device, io = plant
+    tags = io.read_inputs()
+    assert tags["supply_temp_c"] == pytest.approx(device.loop.supply_c, abs=0.02)
+    assert tags["valve_pos"] == 1.0  # fail-safe until the first heartbeat
+
+
+def test_vplc_commands_reach_plant_and_watchdog_trips(plant):
+    device, io = plant
+    for _ in range(5):
+        io.write_outputs({"valve_cmd": 0.25})
+        time.sleep(0.06)
+    assert not device.failsafe
+    assert io.read_inputs()["valve_pos"] == pytest.approx(0.25)
+
+    time.sleep(0.6)  # heartbeat stops for twice the 0.3 s watchdog
+    assert device.failsafe
+    assert io.read_inputs()["valve_pos"] == 1.0
+
+
+def test_vplc_without_plant_exits_with_error(capsys):
+    assert main(["vplc", "--port", str(free_port())]) == 1
+    assert "vPLC stopped: cannot connect to plant" in capsys.readouterr().err
+
+
+def test_vplc_exits_with_error_when_plant_goes_away(capsys):
+    loop = CoolantLoop()
+    device = CoolantPlantDevice(loop, LoadProfile(loop.params.design_load_w, segments=(Idle(60.0),)))
+    port = free_port()
+    thread = threading.Thread(target=asyncio.run, args=(serve(device, port=port, duration_s=1.0),), daemon=True)
+    thread.start()
+    time.sleep(0.2)  # let the server start listening
+    assert main(["vplc", "--port", str(port), "--duration", "5"]) == 1
+    assert "vPLC stopped:" in capsys.readouterr().err
+    thread.join(timeout=5)

@@ -27,9 +27,14 @@ class PID:
         self._integral = 0.0
         self._prev_error: float | None = None
 
-    def reset(self, output: float = 0.0) -> None:
-        """Start from a known output, so taking control causes no jump (bumpless)."""
-        self._integral = min(max(output, self.out_min), self.out_max)
+    def reset(self, output: float = 0.0, error: float = 0.0) -> None:
+        """Start from a known output, so taking control causes no jump (bumpless).
+
+        Pass the current error too: the integral then absorbs the proportional
+        term, and the first update returns the same output.
+        """
+        output = min(max(output, self.out_min), self.out_max)
+        self._integral = output - self.kp * error
         self._prev_error = None
 
     def update(self, error: float, dt: float) -> float:

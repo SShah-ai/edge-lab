@@ -4,7 +4,9 @@ Inputs and outputs are named values called tags, as in a real PLC. The I/O
 object hides where tags come from: in-process here, over the network later.
 """
 
-from collections.abc import Mapping
+import math
+import time
+from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from edgelab.plant.coolant import CoolantLoop
@@ -75,3 +77,32 @@ class ScanCycle:
         outputs = self.program.run(inputs, self.period_s)
         self.io.write_outputs(outputs)
         return {**inputs, **outputs}
+   
+    def run(
+        self,
+        duration_s: float | None = None,
+        on_scan: Callable[[int, Tags], None] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> int:
+        """Scan on the wall clock every period_s until duration_s; return the scan count.
+
+        Scan n is due at start + n * period_s, computed from the start each time,
+        so small delays never add up. A scan that overruns its slot skips the
+        missed slots and waits for the next one, keeping scans on the same time grid.
+        """
+        start = clock()
+        end = math.inf if duration_s is None else start + duration_s
+        slot = 0
+        scans = 0
+        while True:
+            tags = self.scan()
+            if on_scan is not None:
+                on_scan(scans, tags)
+            scans += 1
+            elapsed = clock() - start
+            slot = max(slot + 1, math.floor(elapsed / self.period_s) + 1)
+            due = start + slot * self.period_s
+            if due >= end:
+                return scans
+            sleep(max(0.0, due - clock()))

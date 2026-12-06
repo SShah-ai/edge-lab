@@ -62,3 +62,45 @@ def test_closed_loop_returns_to_setpoint():
         loop.step(0.1)
     assert loop.supply_c == pytest.approx(35.0, abs=0.05)
     assert loop.valve == pytest.approx(valve, abs=0.01)
+
+
+class FakeClock:
+    """Time that only moves when the code sleeps or a scan takes time."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps = []
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_run_keeps_absolute_deadlines():
+    clock = FakeClock()
+    io = RecordingIO()
+    cycle = ScanCycle(io, DoublingProgram(io), period_s=0.1)
+
+    def costly_scan(n, tags):
+        clock.now += 0.03  # each scan takes 30 ms
+
+    scans = cycle.run(duration_s=1.0, on_scan=costly_scan, clock=clock.time, sleep=clock.sleep)
+    assert scans == 10
+    assert clock.sleeps == pytest.approx([0.07] * 9)  # no sleep after the last scan
+
+
+def test_run_skips_slots_after_overrun():
+    clock = FakeClock()
+    io = RecordingIO()
+    cycle = ScanCycle(io, DoublingProgram(io), period_s=0.1)
+
+    def one_slow_scan(n, tags):
+        clock.now += 0.25 if n == 0 else 0.01
+
+    scans = cycle.run(duration_s=1.0, on_scan=one_slow_scan, clock=clock.time, sleep=clock.sleep)
+    # Scan 0 runs until 0.25 s, so slots 0.1 and 0.2 are skipped and the next scan waits for 0.3.
+    assert clock.sleeps[0] == pytest.approx(0.05)
+    assert scans == 8  # 0.0, then 0.3, 0.4, ..., 0.9

@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from importlib.metadata import version as package_version
 
 from edgelab import sim
+from edgelab.plant import server as plant_server
+from edgelab.vplc import runner as vplc_runner
 
 
 def cmd_version(args: argparse.Namespace) -> int:
@@ -19,6 +21,8 @@ def register_version(subparsers) -> None:
 
 
 def register_commands(subparsers) -> None:
+    plant_server.register(subparsers)
+    vplc_runner.register(subparsers)
     """Add every subcommand to the parser.
 
     Pattern: each feature module defines register(subparsers), which adds its own
