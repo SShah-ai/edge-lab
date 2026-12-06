@@ -21,8 +21,6 @@ def register_version(subparsers) -> None:
 
 
 def register_commands(subparsers) -> None:
-    plant_server.register(subparsers)
-    vplc_runner.register(subparsers)
     """Add every subcommand to the parser.
 
     Pattern: each feature module defines register(subparsers), which adds its own
@@ -32,6 +30,8 @@ def register_commands(subparsers) -> None:
     """
     register_version(subparsers)
     sim.register(subparsers)
+    plant_server.register(subparsers)
+    vplc_runner.register(subparsers)
 
 
 def build_parser() -> argparse.ArgumentParser:

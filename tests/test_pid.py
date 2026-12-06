@@ -32,7 +32,7 @@ def test_reset_gives_bumpless_start():
     pid = PID(kp=0.5, ki=0.1)
     pid.reset(0.4)
     assert pid.update(0.0, 0.1) == pytest.approx(0.4)
-    
+
 
 def test_reset_with_error_absorbs_proportional_kick():
     pid = PID(kp=0.5, ki=0.01)

@@ -77,7 +77,7 @@ class ScanCycle:
         outputs = self.program.run(inputs, self.period_s)
         self.io.write_outputs(outputs)
         return {**inputs, **outputs}
-   
+
     def run(
         self,
         duration_s: float | None = None,
