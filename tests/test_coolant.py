@@ -72,8 +72,9 @@ def test_full_valve_settles_where_removal_equals_load():
     loop.set_valve(1.0)
     for _ in range(3600):
         loop.step(1.0)
-    # 400 kW = 50 kW/K * (T_s + 10 - 32)  ->  T_s = 30 deg C
-    assert loop.supply_c == pytest.approx(30.0, abs=0.01)
+    # The exchanger is capped at m_dot * cp = 40 kW/K, so the supply settles at the
+    # facility water temperature (32 deg C), not below it.
+    assert loop.supply_c == pytest.approx(P.facility_water_c, abs=0.01)
 
 
 def test_step_rejects_non_positive_dt():
@@ -82,12 +83,12 @@ def test_step_rejects_non_positive_dt():
 
 
 def test_euler_diverges_when_dt_too_large():
-    # Euler is stable only while dt < 2 * C / G_max, about 166 s here.
+    # Euler is stable only while dt < 2 * C / min(G_max, m_dot * cp), about 208 s here.
     loop = loop_at_design_load()
     loop.set_valve(1.0)
     for _ in range(5):
-        loop.step(400.0)
-    assert abs(loop.supply_c - 30.0) > 1000.0
+        loop.step(600.0)
+    assert abs(loop.supply_c - P.facility_water_c) > 1000.0
 
 
 def test_operating_point_at_design_load():

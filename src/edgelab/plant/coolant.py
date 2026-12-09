@@ -6,8 +6,11 @@ Inputs:  valve opening u in [0, 1] (facility water through the heat exchanger),
          GPU heat load Q (W).
 
     return temperature   T_r   = T_s + Q / (m_dot * cp)
-    heat removed         Q_out = u * G_max * (T_r - T_fw)
+    heat removed         Q_out = min(u * G_max, m_dot * cp) * (T_r - T_fw)
     energy balance       C * dT_s/dt = Q - Q_out
+
+The cap m_dot * cp keeps the supply (T_r - Q_out / (m_dot * cp)) from falling
+below the facility water temperature, which no heat exchanger can do.
 
 Integrated with forward Euler: T_s(t + dt) = T_s(t) + dt * (Q - Q_out) / C.
 """
@@ -84,7 +87,8 @@ class CoolantLoop:
     @property
     def heat_removed_w(self) -> float:
         p = self.params
-        return self.valve * p.hx_conductance_max_w_per_k * (self.return_c - p.facility_water_c)
+        rate_w_per_k = min(self.valve * p.hx_conductance_max_w_per_k, self.flow_kg_s * p.cp_j_per_kg_k)
+        return rate_w_per_k * (self.return_c - p.facility_water_c)
 
     # Time
 
