@@ -11,6 +11,7 @@ from typing import Protocol
 
 from edgelab.plant.coolant import CoolantLoop
 from edgelab.vplc.pid import PID
+from edgelab.vplc.timing import ScanTiming
 
 Tags = dict[str, float]
 
@@ -82,6 +83,7 @@ class ScanCycle:
         self,
         duration_s: float | None = None,
         on_scan: Callable[[int, Tags], None] | None = None,
+        on_timing: Callable[[ScanTiming], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> int:
@@ -90,13 +92,18 @@ class ScanCycle:
         Scan n is due at start + n * period_s, computed from the start each time,
         so small delays never add up. A scan that overruns its slot skips the
         missed slots and waits for the next one, keeping scans on the same time grid.
+        on_timing receives when each scan was due, started and ended.
         """
         start = clock()
         end = math.inf if duration_s is None else start + duration_s
         slot = 0
         scans = 0
         while True:
+            began = clock()
             tags = self.scan()
+            finished = clock()
+            if on_timing is not None:
+                on_timing(ScanTiming(scans, slot, slot * self.period_s, began - start, finished - start))
             if on_scan is not None:
                 on_scan(scans, tags)
             scans += 1

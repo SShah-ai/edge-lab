@@ -104,3 +104,27 @@ def test_run_skips_slots_after_overrun():
     # Scan 0 runs until 0.25 s, so slots 0.1 and 0.2 are skipped and the next scan waits for 0.3.
     assert clock.sleeps[0] == pytest.approx(0.05)
     assert scans == 8  # 0.0, then 0.3, 0.4, ..., 0.9
+
+
+class SlowIO(RecordingIO):
+    """I/O whose read takes a set time on a fake clock, like a network round trip."""
+
+    def __init__(self, clock, read_times_s):
+        super().__init__()
+        self.clock = clock
+        self.read_times_s = list(read_times_s)
+
+    def read_inputs(self):
+        self.clock.now += self.read_times_s.pop(0)
+        return super().read_inputs()
+
+
+def test_run_reports_timing_of_each_scan():
+    clock = FakeClock()
+    io = SlowIO(clock, [0.002, 0.15, 0.002, 0.002])
+    timings = []
+    cycle = ScanCycle(io, DoublingProgram(io), period_s=0.1)
+    cycle.run(duration_s=0.4, on_timing=timings.append, clock=clock.time, sleep=clock.sleep)
+    assert [t.slot for t in timings] == [0, 1, 3]  # scan 1 overran, slot 2 skipped
+    assert [t.scan_time_s for t in timings] == pytest.approx([0.002, 0.15, 0.002])
+    assert all(t.lateness_s == pytest.approx(0.0) for t in timings)

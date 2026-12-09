@@ -8,6 +8,7 @@ from edgelab.plant.coolant import CoolantLoopParams, operating_point
 from edgelab.sim import DEFAULT_LAMBDA_S, SETPOINT_C
 from edgelab.vplc.pid import PID, lambda_tuning
 from edgelab.vplc.scan import CoolantControl, ScanCycle
+from edgelab.vplc.timing import TimingRecorder
 
 
 def cmd_vplc(args: argparse.Namespace) -> int:
@@ -17,6 +18,7 @@ def cmd_vplc(args: argparse.Namespace) -> int:
     _, gain, tau = operating_point(params, SETPOINT_C, params.design_load_w)
     pid = PID(*lambda_tuning(gain, tau, args.lambda_s))
     io = ModbusCoolantIO(args.host, args.port)
+    recorder = TimingRecorder(args.scan_ms / 1000)
 
     def on_scan(n: int, tags: dict[str, float]) -> None:
         if n % status_scans == 0:
@@ -34,7 +36,7 @@ def cmd_vplc(args: argparse.Namespace) -> int:
         status_scans = max(1, round(5.0 / cycle.period_s))
         print(f"vPLC connected to {args.host}:{args.port}, scan {args.scan_ms:g} ms, "
               f"lambda {args.lambda_s:g} s (Ctrl+C to stop)", flush=True)
-        scans = cycle.run(duration_s=args.duration, on_scan=on_scan)
+        scans = cycle.run(duration_s=args.duration, on_scan=on_scan, on_timing=recorder.add)
         print(f"vPLC finished after {scans} scans")
     except ConnectionError as exc:
         # A non-zero exit code tells a supervisor (systemd, Kubernetes) that the vPLC failed.
@@ -44,6 +46,11 @@ def cmd_vplc(args: argparse.Namespace) -> int:
         print("vPLC stopped")
     finally:
         io.close()
+        if recorder.timings:
+            print(recorder.format_summary())
+            if args.timing:
+                recorder.write_csv(args.timing)
+                print(f"per-scan timing written to {args.timing}")
     return 0
 
 
@@ -56,4 +63,5 @@ def register(subparsers) -> None:
                         help=f"PI tuning closed-loop time constant, seconds (default {DEFAULT_LAMBDA_S:g})")
     parser.add_argument("--scan-ms", type=float, default=100.0, help="scan period in ms (default 100)")
     parser.add_argument("--duration", type=float, help="stop after this many seconds (default: run until Ctrl+C)")
+    parser.add_argument("--timing", metavar="FILE", help="write one CSV row of timing per scan to FILE")
     parser.set_defaults(func=cmd_vplc)
