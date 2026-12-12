@@ -16,13 +16,26 @@ IR_FLOW = 2  # kg/s x 100
 IR_HEAT_DUTY = 3  # kW x 10, from flow * cp * (return - supply)
 IR_VALVE_POS = 4  # valve position feedback, % x 100
 IR_PLANT_TICK = 5  # +1 per plant step, wraps at 65535
-INPUT_COUNT = 6
+IR_TANK_LEVEL = 6  # expansion tank level, % x 100
+IR_STATUS = 7  # status bits, see ST_*
+INPUT_COUNT = 8
 
 # Holding registers (read/write, function codes 3, 6 and 16): commands
 HR_VALVE_CMD = 0  # % x 100, 0 to 10000
-HR_PUMP_CMD = 1  # % x 100
+HR_PUMP_CMD = 1  # % x 100; 0 stops the pump
 HR_VPLC_HEARTBEAT = 2  # +1 per vPLC scan
-HOLDING_COUNT = 3
+HR_INTERLOCK = 3  # interlock command bits, see IL_*
+HOLDING_COUNT = 4
+
+# Bits in IR_STATUS
+ST_LEAK = 0x01  # leak sensor wet
+ST_ISOLATED = 0x02  # rack-side isolation valve closed
+ST_PUMP_RUNNING = 0x04
+ST_RESET_BUTTON = 0x08  # operator reset pushbutton pressed
+
+# Bits in HR_INTERLOCK
+IL_ISOLATE = 0x01  # close the rack-side isolation valve
+IL_ALARM = 0x02  # alarm beacon on
 
 TEMP_SCALE = 100
 FLOW_SCALE = 100

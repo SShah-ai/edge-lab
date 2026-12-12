@@ -56,8 +56,8 @@ def test_new_heartbeat_recovers_from_failsafe():
 
 def test_write_outside_map_is_ignored():
     device = make_device()
-    device.write_holding(mm.HR_VPLC_HEARTBEAT, [7, 99])
-    assert device.holding == [0, mm.PERCENT_SCALE, 7]
+    device.write_holding(mm.HR_INTERLOCK, [3, 99])
+    assert device.holding == [0, mm.PERCENT_SCALE, 0, 3]
 
 
 def test_input_registers_encode_plant_state():
@@ -86,3 +86,43 @@ def test_load_scenario_repeats():
     device.t = 25.0  # past the 10 s scenario
     device.step(0.1)
     assert device.loop.heat_load_w == pytest.approx(device.profile.load_w(5.0))
+
+
+def interlock(device, bits, pump_cmd=mm.PERCENT_SCALE, heartbeat=1):
+    device.write_holding(mm.HR_VALVE_CMD, [mm.encode(0.5, mm.PERCENT_SCALE), pump_cmd, heartbeat, bits])
+
+
+def test_status_bits_report_normal_running():
+    device = make_device()
+    device.step(0.1)
+    status = device.input_registers()[mm.IR_STATUS]
+    assert status == mm.ST_PUMP_RUNNING
+    assert device.input_registers()[mm.IR_TANK_LEVEL] == 8000
+
+
+def test_interlock_command_isolates_and_stops_pump():
+    device = make_device()
+    interlock(device, mm.IL_ISOLATE | mm.IL_ALARM, pump_cmd=0)
+    device.step(0.1)
+    assert device.loop.isolated
+    assert device.loop.pump_speed == 0.0
+    assert device.alarm
+    assert device.input_registers()[mm.IR_STATUS] == mm.ST_ISOLATED
+
+
+def test_low_pump_command_is_raised_to_minimum():
+    device = make_device()
+    interlock(device, 0, pump_cmd=mm.encode(0.02, mm.PERCENT_SCALE))
+    device.step(0.1)
+    assert device.loop.pump_speed == pytest.approx(0.1)
+
+
+def test_isolation_holds_when_vplc_is_gone():
+    device = make_device(watchdog_s=0.5)
+    interlock(device, mm.IL_ISOLATE, pump_cmd=0)
+    for _ in range(20):  # 2 s without a new heartbeat
+        device.step(0.1)
+    assert device.failsafe
+    assert device.loop.valve == FAILSAFE_VALVE
+    assert device.loop.isolated
+    assert device.loop.pump_speed == 0.0
