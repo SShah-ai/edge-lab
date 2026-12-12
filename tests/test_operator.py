@@ -8,7 +8,8 @@ from edgelab.plant.load_profile import Idle, LoadProfile
 from edgelab.plant.operator import LeakCycle, LeakSchedule, SimulatedOperator, write_cycles_csv
 from edgelab.plant.server import CoolantPlantDevice
 
-SCHEDULE = LeakSchedule(period_s=10.0, repair_after_s=6.0, reset_after_s=8.0, reset_hold_s=1.0)
+SCHEDULE = LeakSchedule(period_s=10.0, repair_after_s=6.0, reset_after_s=8.0, reset_hold_s=1.0,
+                        sensor_jitter_s=0.0)
 
 
 class WallClock:
@@ -108,3 +109,41 @@ def test_write_cycles_csv(tmp_path):
     assert rows[0]["reaction_ms"] == "41.200"
     assert rows[0]["pump_stopped"] == "1"
     assert rows[1]["isolated_ms"] == ""
+
+
+def test_sensor_is_read_on_the_wall_clock_between_plant_steps():
+    device, clock = make_device()
+    run_until(device, clock, 13.0)  # leak at 10.1 s wall time, wet at 13.1 s
+    clock.now = 13.05  # between plant steps
+    assert not status(device) & mm.ST_LEAK
+    clock.now = 13.1
+    assert status(device) & mm.ST_LEAK
+
+
+def test_sensor_jitter_spreads_wet_moments_across_the_scan_period():
+    schedule = LeakSchedule(period_s=10.0, repair_after_s=6.0, reset_after_s=8.0)  # 1 s jitter
+    operator = SimulatedOperator(schedule, seed=1)
+    loop = CoolantLoop()
+    phases = []
+    for k in range(1, 201):
+        operator.before_step(10.0 * k, 10.0 * k, loop)  # leaks start exactly on the 100 ms grid
+        phases.append((operator.sensor_wet_at_s - 10.0 * k - 3.0) % 0.1)
+    # Uniform over a 100 ms scan period: about 20 % in each fifth of it
+    for fifth in range(5):
+        share = sum(fifth * 0.02 <= p < (fifth + 1) * 0.02 for p in phases) / len(phases)
+        assert 0.10 < share < 0.30
+
+
+def test_same_seed_gives_same_sensor_timing():
+    def wet_moments(seed):
+        schedule = LeakSchedule(period_s=10.0, repair_after_s=6.0, reset_after_s=8.0)
+        operator = SimulatedOperator(schedule, seed=seed)
+        loop = CoolantLoop()
+        moments = []
+        for k in range(1, 6):
+            operator.before_step(10.0 * k, 10.0 * k, loop)
+            moments.append(operator.sensor_wet_at_s)
+        return moments
+
+    assert wet_moments(7) == wet_moments(7)
+    assert wet_moments(7) != wet_moments(8)

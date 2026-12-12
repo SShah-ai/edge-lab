@@ -91,7 +91,8 @@ def test_leak_trips_interlock_and_reset_restarts(capsys):
 
     params = dataclasses.replace(CoolantLoopParams(), leak_sensor_delay_s=0.5)
     loop = CoolantLoop(params)
-    schedule = LeakSchedule(period_s=2.0, repair_after_s=1.0, reset_after_s=1.5, reset_hold_s=0.3)
+    schedule = LeakSchedule(period_s=2.0, repair_after_s=1.0, reset_after_s=1.5, reset_hold_s=0.3,
+                            sensor_jitter_s=0.3)
     operator = SimulatedOperator(schedule)
     device = CoolantPlantDevice(loop, LoadProfile(params.design_load_w, segments=(Idle(60.0),)),
                                 operator=operator)

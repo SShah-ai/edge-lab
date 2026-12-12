@@ -68,7 +68,7 @@ class CoolantPlantDevice:
 
     def leak_sensor_wet(self) -> bool:
         if self.operator is not None:
-            return self.operator.sensor_wet(self.loop)
+            return self.operator.sensor_wet(self.now_s())
         return self.loop.leak_sensor_wet
 
     def step(self, dt: float) -> None:
@@ -190,7 +190,7 @@ def cmd_plant(args: argparse.Namespace) -> int:
     operator = None
     if args.leak_every is not None:
         schedule = LeakSchedule(args.leak_every, args.leak_repair, args.leak_reset)
-        operator = SimulatedOperator(schedule, sensor_fault=args.leak_sensor_fault)
+        operator = SimulatedOperator(schedule, sensor_fault=args.leak_sensor_fault, seed=args.seed)
     profile = LoadProfile(loop.params.design_load_w, seed=args.seed)
     device = CoolantPlantDevice(loop, profile, args.watchdog, operator)
     status_steps = 50  # 5 s at the 100 ms plant step
@@ -225,7 +225,8 @@ def register(subparsers) -> None:
                         help="address to listen on (default 127.0.0.1; 0.0.0.0 for all interfaces)")
     parser.add_argument("--port", type=int, default=mm.DEFAULT_PORT,
                         help=f"TCP port (default {mm.DEFAULT_PORT})")
-    parser.add_argument("--seed", type=int, default=0, help="load profile seed (default 0)")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="seed for the load profile and the leak sensor timing (default 0)")
     parser.add_argument("--watchdog", type=float, default=2.0,
                         help="seconds without a vPLC heartbeat before fail-safe (default 2)")
     parser.add_argument("--duration", type=float, help="stop after this many seconds (default: run until Ctrl+C)")
