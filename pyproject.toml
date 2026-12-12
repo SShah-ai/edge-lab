@@ -7,7 +7,7 @@ name = "edgelab"
 version = "0.1.0"
 description = "Edge and cloud testbed for a liquid-cooled AI data hall: vPLC cooling control and edge analytics over an emulated WAN, with a latency-aware CPU allocator."
 requires-python = ">=3.12"
-dependencies = ["pymodbus>=3.16.2,<3.17"]
+dependencies = ["numpy>=2.4,<3", "pymodbus>=3.16.2,<3.17"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
