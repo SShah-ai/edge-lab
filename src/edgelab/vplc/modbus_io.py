@@ -39,13 +39,24 @@ class ModbusCoolantIO:
             "heat_duty_kw": mm.decode(r[mm.IR_HEAT_DUTY], mm.DUTY_SCALE_PER_KW),
             "valve_pos": mm.decode(r[mm.IR_VALVE_POS], mm.PERCENT_SCALE),
             "plant_tick": float(r[mm.IR_PLANT_TICK]),
+            "tank_level": mm.decode(r[mm.IR_TANK_LEVEL], mm.PERCENT_SCALE),
+            "leak_detected": float(bool(r[mm.IR_STATUS] & mm.ST_LEAK)),
+            "isolated": float(bool(r[mm.IR_STATUS] & mm.ST_ISOLATED)),
+            "pump_running": float(bool(r[mm.IR_STATUS] & mm.ST_PUMP_RUNNING)),
+            "reset_button": float(bool(r[mm.IR_STATUS] & mm.ST_RESET_BUTTON)),
         }
 
     def write_outputs(self, outputs: Mapping[str, float]) -> None:
         from pymodbus.exceptions import ModbusException
 
         self.heartbeat = self.heartbeat % 0xFFFF + 1  # 1..65535, never the power-on 0
-        values = [mm.encode(outputs["valve_cmd"], mm.PERCENT_SCALE), mm.PERCENT_SCALE, self.heartbeat]
+        interlock = (mm.IL_ISOLATE if outputs.get("isolate") else 0) | (mm.IL_ALARM if outputs.get("alarm") else 0)
+        values = [
+            mm.encode(outputs["valve_cmd"], mm.PERCENT_SCALE),
+            mm.encode(outputs.get("pump_cmd", 1.0), mm.PERCENT_SCALE),
+            self.heartbeat,
+            interlock,
+        ]
         try:
             reply = self.client.write_registers(mm.HR_VALVE_CMD, values, device_id=mm.UNIT_ID)
         except ModbusException as exc:

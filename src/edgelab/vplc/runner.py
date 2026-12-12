@@ -6,6 +6,7 @@ import sys
 from edgelab import modbus_map as mm
 from edgelab.plant.coolant import CoolantLoopParams, operating_point
 from edgelab.sim import DEFAULT_LAMBDA_S, SETPOINT_C
+from edgelab.vplc.interlock import LeakInterlock, ProtectedCoolantControl, describe_reason
 from edgelab.vplc.pid import PID, lambda_tuning
 from edgelab.vplc.scan import CoolantControl, ScanCycle
 from edgelab.vplc.timing import TimingRecorder
@@ -20,11 +21,22 @@ def cmd_vplc(args: argparse.Namespace) -> int:
     io = ModbusCoolantIO(args.host, args.port)
     recorder = TimingRecorder(args.scan_ms / 1000)
 
+    was_tripped = False
+
     def on_scan(n: int, tags: dict[str, float]) -> None:
+        nonlocal was_tripped
+        tripped = bool(tags["tripped"])
+        if tripped and not was_tripped:
+            print(f"ALARM scan {n}: leak interlock tripped by {describe_reason(int(tags['trip_reason']))}; "
+                  f"pump stopped, isolation valve closed", flush=True)
+        elif was_tripped and not tripped:
+            print(f"scan {n}: interlock reset by operator; pump restarted", flush=True)
+        was_tripped = tripped
         if n % status_scans == 0:
             print(f"scan {n:6d}  supply {tags['supply_temp_c']:6.2f} C  "
                   f"valve cmd {tags['valve_cmd'] * 100:5.1f} %  "
-                  f"pos {tags['valve_pos'] * 100:5.1f} %  plant tick {tags['plant_tick']:5.0f}",
+                  f"pos {tags['valve_pos'] * 100:5.1f} %  tank {tags['tank_level'] * 100:5.1f} %  "
+                  f"plant tick {tags['plant_tick']:5.0f}{'  TRIPPED' if tripped else ''}",
                   flush=True)
 
     try:
@@ -32,7 +44,8 @@ def cmd_vplc(args: argparse.Namespace) -> int:
         first = io.read_inputs()
         # Bumpless: the first command equals the valve position read back now.
         pid.reset(first["valve_pos"], first["supply_temp_c"] - SETPOINT_C)
-        cycle = ScanCycle(io, CoolantControl(SETPOINT_C, pid), args.scan_ms / 1000)
+        program = ProtectedCoolantControl(CoolantControl(SETPOINT_C, pid), LeakInterlock(), first["valve_pos"])
+        cycle = ScanCycle(io, program, args.scan_ms / 1000)
         status_scans = max(1, round(5.0 / cycle.period_s))
         print(f"vPLC connected to {args.host}:{args.port}, scan {args.scan_ms:g} ms, "
               f"lambda {args.lambda_s:g} s (Ctrl+C to stop)", flush=True)

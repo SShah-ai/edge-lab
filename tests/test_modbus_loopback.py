@@ -80,3 +80,33 @@ def test_vplc_exits_with_error_when_plant_goes_away(capsys):
     assert main(["vplc", "--port", str(port), "--duration", "5"]) == 1
     assert "vPLC stopped:" in capsys.readouterr().err
     thread.join(timeout=5)
+
+
+def test_leak_trips_interlock_and_reset_restarts(capsys):
+    """Full cycle over Modbus: leak, trip, isolation, repair, reset, restart."""
+    import dataclasses
+
+    from edgelab.plant.coolant import CoolantLoopParams
+    from edgelab.plant.operator import LeakSchedule, SimulatedOperator
+
+    params = dataclasses.replace(CoolantLoopParams(), leak_sensor_delay_s=0.5)
+    loop = CoolantLoop(params)
+    schedule = LeakSchedule(period_s=2.0, repair_after_s=1.0, reset_after_s=1.5, reset_hold_s=0.3)
+    operator = SimulatedOperator(schedule)
+    device = CoolantPlantDevice(loop, LoadProfile(params.design_load_w, segments=(Idle(60.0),)),
+                                operator=operator)
+    port = free_port()
+    thread = threading.Thread(target=asyncio.run, args=(serve(device, port=port, duration_s=4.5),), daemon=True)
+    thread.start()
+    time.sleep(0.2)
+    assert main(["vplc", "--port", str(port), "--duration", "3.8"]) == 0
+    thread.join(timeout=5)
+
+    cycle = operator.cycles[0]
+    assert cycle.sensor_wet_s is not None
+    assert 0.0 < cycle.reaction_ms < 250.0  # one 100 ms scan plus round trips, with margin
+    assert cycle.pump_stopped
+    assert cycle.reopened_s is not None
+    out = capsys.readouterr().out
+    assert "leak interlock tripped by leak sensor" in out
+    assert "interlock reset by operator" in out
