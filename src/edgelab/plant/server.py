@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 
 from edgelab import modbus_map as mm
+from edgelab.modbus_server import serve
 from edgelab.plant.coolant import CoolantLoop
 from edgelab.plant.load_profile import LoadProfile
 from edgelab.plant.operator import LeakSchedule, SimulatedOperator, describe, write_cycles_csv
@@ -120,53 +121,6 @@ class CoolantPlantDevice:
             mm.encode(loop.tank_level, mm.PERCENT_SCALE),
             status,
         ]
-
-
-async def serve(
-    device: CoolantPlantDevice,
-    host: str = "127.0.0.1",
-    port: int = mm.DEFAULT_PORT,
-    step_s: float = 0.1,
-    duration_s: float | None = None,
-    on_step: Callable[[CoolantPlantDevice], None] | None = None,
-) -> None:
-    """Serve Modbus TCP and step the plant every step_s seconds of wall time."""
-    from pymodbus.server import ModbusTcpServer
-    from pymodbus.simulator import DataType, SimData, SimDevice
-
-    async def on_request(function_code, start_address, address, count, current_registers, set_values):
-        if function_code == 4:
-            current_registers[: mm.INPUT_COUNT] = device.input_registers()
-        elif set_values is not None:
-            device.write_holding(address, list(set_values))
-        return None
-
-    sim = SimDevice(
-        id=mm.UNIT_ID,
-        simdata=(
-            [SimData(0, values=[False], datatype=DataType.BITS)],  # coils (unused)
-            [SimData(0, values=[False], datatype=DataType.BITS)],  # discrete inputs (unused)
-            [SimData(0, values=list(device.holding), datatype=DataType.REGISTERS)],
-            [SimData(0, values=device.input_registers(), datatype=DataType.REGISTERS)],
-        ),
-        action=on_request,
-    )
-    server = ModbusTcpServer(sim, address=(host, port))
-    server_task = asyncio.create_task(server.serve_forever())
-
-    clock = asyncio.get_running_loop()
-    start = clock.time()
-    steps = 0
-    try:
-        while duration_s is None or steps * step_s < duration_s:
-            steps += 1
-            await asyncio.sleep(max(0.0, start + steps * step_s - clock.time()))
-            device.step(step_s)
-            if on_step is not None:
-                on_step(device)
-    finally:
-        await server.shutdown()
-        server_task.cancel()
 
 
 def status_line(device: CoolantPlantDevice) -> str:

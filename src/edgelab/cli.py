@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from importlib.metadata import version as package_version
 
 from edgelab import sim
+from edgelab.plant import grid_server
 from edgelab.plant import server as plant_server
 from edgelab.vplc import runner as vplc_runner
 
@@ -31,6 +32,7 @@ def register_commands(subparsers) -> None:
     register_version(subparsers)
     sim.register(subparsers)
     plant_server.register(subparsers)
+    grid_server.register(subparsers)
     vplc_runner.register(subparsers)
 
 

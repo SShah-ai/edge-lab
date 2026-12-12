@@ -50,3 +50,13 @@ def encode(value: float, scale: float) -> int:
 
 def decode(raw: int, scale: float) -> float:
     return raw / scale
+
+
+# Rack inlet grid: a separate Modbus device (edgelab grid), read by the detector.
+GRID_DEFAULT_PORT = 5021
+GRID_CELLS = 32  # input registers 0..31: cell temperatures, deg C x 100
+GIR_SAMPLE = 32  # input register: +1 per new sample, wraps at 65535
+GRID_INPUT_COUNT = 33
+GHR_ALARM_CELL = 0  # holding register: detector alarm, 0 = none, else cell 1..32
+GHR_DETECTOR_HEARTBEAT = 1  # holding register: +1 per detector poll
+GRID_HOLDING_COUNT = 2
