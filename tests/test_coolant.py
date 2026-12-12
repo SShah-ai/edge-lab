@@ -38,9 +38,11 @@ def test_valve_opening_is_clamped():
     assert loop.valve == 0.0
 
 
-def test_pump_speed_must_be_positive():
+def test_pump_speed_must_be_between_0_and_1():
     with pytest.raises(ValueError):
-        CoolantLoop().set_pump_speed(0.0)
+        CoolantLoop().set_pump_speed(-0.1)
+    with pytest.raises(ValueError):
+        CoolantLoop().set_pump_speed(1.1)
 
 
 def test_no_load_valve_closed_holds_temperature():
@@ -97,3 +99,64 @@ def test_operating_point_at_design_load():
     assert valve == pytest.approx(400_000 / (50_000 * 13))
     assert gain == pytest.approx(-13 / valve)  # about -21 K per full stroke
     assert tau == pytest.approx(C / (valve * 50_000))  # about 135 s
+
+
+def test_stopped_pump_means_no_flow_and_no_cooling():
+    loop = loop_at_design_load()
+    loop.set_valve(1.0)
+    loop.set_pump_speed(0.0)
+    assert loop.flow_kg_s == 0.0
+    assert loop.heat_removed_w == 0.0
+    assert loop.return_c == loop.supply_c
+
+
+def test_isolated_loop_heats_at_q_over_c():
+    loop = loop_at_design_load()
+    loop.set_valve(1.0)
+    loop.set_isolation(True)
+    for _ in range(100):  # 10 s
+        loop.step(0.1)
+    # No heat reaches the exchanger: 400 kW * 10 s / C
+    assert loop.supply_c == pytest.approx(P.initial_supply_c + P.design_load_w * 10.0 / C)
+
+
+def test_leak_drains_tank_at_leak_rate():
+    loop = CoolantLoop()
+    loop.start_leak()
+    for _ in range(100):  # 10 s
+        loop.step(0.1)
+    lost_fraction = P.leak_rate_kg_s * 10.0 / P.density_kg_per_m3 / P.tank_volume_m3
+    assert loop.tank_level == pytest.approx(P.normal_tank_level - lost_fraction)
+
+
+def test_leak_sensor_turns_wet_after_delay():
+    loop = CoolantLoop()
+    loop.start_leak()
+    steps = round(P.leak_sensor_delay_s / 0.1)
+    for _ in range(steps - 1):
+        loop.step(0.1)
+    assert not loop.leak_sensor_wet
+    loop.step(0.1)
+    assert loop.leak_sensor_wet
+
+
+def test_isolation_stops_the_leak():
+    loop = CoolantLoop()
+    loop.start_leak()
+    loop.step(1.0)
+    loop.set_isolation(True)
+    level = loop.tank_level
+    for _ in range(10):
+        loop.step(1.0)
+    assert loop.tank_level == level
+    assert loop.leak_sensor_wet  # the sensor stays wet until the leak is repaired
+
+
+def test_repair_dries_sensor_and_refills_tank():
+    loop = CoolantLoop()
+    loop.start_leak()
+    for _ in range(10):
+        loop.step(1.0)
+    loop.repair_leak()
+    assert not loop.leak_sensor_wet
+    assert loop.tank_level == P.normal_tank_level
