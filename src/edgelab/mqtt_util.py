@@ -10,10 +10,12 @@ from collections.abc import Callable
 
 
 def connect(host: str, port: int, client_id: str, on_connect: Callable | None = None,
-            on_message: Callable | None = None):
+            on_message: Callable | None = None, clean_session: bool = True):
+    """clean_session=False asks the broker to keep this client's subscriptions and
+    queue its QoS 1 messages while it is disconnected (MQTT 3.1.1 persistent session)."""
     import paho.mqtt.client as mqtt
 
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=clean_session)
     if on_connect is not None:
         client.on_connect = on_connect
     if on_message is not None:

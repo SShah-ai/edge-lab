@@ -22,3 +22,8 @@ kubeconfig*
 *.kubeconfig
 node-token
 .env
+
+# Local SQLite databases (historian data)
+*.db
+*.db-wal
+*.db-shm

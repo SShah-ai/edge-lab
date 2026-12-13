@@ -1,6 +1,4 @@
 import json
-import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -53,26 +51,6 @@ def test_analyse_turns_a_raw_block_into_compact_features():
     assert message["x1"] > 1.5  # imbalance: 1x at about 2 m/s^2
     assert len(out) < 400
     assert sensor_from_topic(topic) == "pump1"
-
-
-@pytest.fixture
-def broker():
-    """A throw-away Mosquitto on a free port, without a config file (local-only mode)."""
-    if shutil.which("mosquitto") is None:
-        pytest.skip("mosquitto is not installed")
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    proc = subprocess.Popen(["mosquitto", "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(50):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.1).close()
-            break
-        except OSError:
-            time.sleep(0.05)
-    yield port
-    proc.terminate()
-    proc.wait(timeout=5)
 
 
 def test_device_and_analytics_over_mqtt(broker):
