@@ -111,3 +111,27 @@ def test_leak_trips_interlock_and_reset_restarts(capsys):
     out = capsys.readouterr().out
     assert "leak interlock tripped by leak sensor" in out
     assert "interlock reset by operator" in out
+
+
+def test_vplc_reconnects_when_the_plant_comes_back(capsys):
+    port = free_port()
+
+    def plant_for(seconds):
+        loop = CoolantLoop()
+        device = CoolantPlantDevice(loop, LoadProfile(loop.params.design_load_w, segments=(Idle(60.0),)))
+        asyncio.run(serve(device, port=port, duration_s=seconds))
+
+    def two_plants():
+        plant_for(1.5)
+        time.sleep(1.0)  # the outage
+        plant_for(2.5)
+
+    thread = threading.Thread(target=two_plants, daemon=True)
+    thread.start()
+    time.sleep(0.2)
+    assert main(["vplc", "--port", str(port), "--duration", "4.5", "--reconnect", "0.2"]) == 0
+    thread.join(timeout=10)
+    out = capsys.readouterr().out
+    assert "connection lost" in out
+    assert "connection back" in out
+    assert "1 outages" in out

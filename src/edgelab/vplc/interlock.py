@@ -71,6 +71,16 @@ class ProtectedCoolantControl:
         self.interlock = interlock
         self.valve_cmd = start_valve
 
+    def resume(self, inputs: Mapping[str, float]) -> None:
+        """After a lost connection: continue bumpless from the valve position the plant reports.
+
+        The interlock keeps its state: a trip stays latched through an outage.
+        """
+        self.valve_cmd = inputs["valve_pos"]
+        if not self.interlock.tripped:
+            error = inputs["supply_temp_c"] - self.control.setpoint_c
+            self.control.pid.reset(self.valve_cmd, error)
+
     def run(self, inputs: Mapping[str, float], dt: float) -> Tags:
         was_tripped = self.interlock.tripped
         tripped = self.interlock.update(inputs)

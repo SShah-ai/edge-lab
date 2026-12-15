@@ -14,7 +14,8 @@ from collections.abc import Mapping
 from edgelab import modbus_map as mm
 from edgelab.detector.thermal import DetectorParams, ThermalDetector
 from edgelab.plant.inlet_grid import InletGridParams
-from edgelab.vplc.scan import ScanCycle, Tags
+from edgelab.vplc.scan import Tags
+from edgelab.vplc.supervise import run_supervised
 from edgelab.vplc.timing import TimingRecorder
 
 
@@ -123,13 +124,22 @@ def cmd_detector(args: argparse.Namespace) -> int:
             print(f"sample {int(tags['sample']):5d}  {state}  spread {tags['spread_k']:.3f} K  "
                   f"alarm {describe_cell(alarm) if alarm else 'none'}", flush=True)
 
+    def prepare(first: Tags, resumed: bool) -> DetectorProgram:
+        # The detector keeps its baseline and streaks across an outage.
+        if not resumed and samples == 0:
+            print(f"detector polling {args.host}:{args.port} every {args.poll_ms:g} ms; learning the baseline "
+                  f"for {args.warmup} samples (Ctrl+C to stop)", flush=True)
+        return program
+
+    def on_event(text: str) -> None:
+        print(f"detector: {text}", flush=True)
+
     try:
-        io.connect()
-        cycle = ScanCycle(io, program, args.poll_ms / 1000)
-        print(f"detector polling {args.host}:{args.port} every {args.poll_ms:g} ms; learning the baseline "
-              f"for {args.warmup} samples (Ctrl+C to stop)", flush=True)
-        cycle.run(duration_s=args.duration, on_scan=on_scan, on_timing=recorder.add)
-        print(f"detector finished after {samples} samples")
+        run = run_supervised(io, prepare, args.poll_ms / 1000, args.duration, args.reconnect, on_scan,
+                             recorder.add, on_event)
+        print(f"detector finished after {samples} samples, {len(run.outages)} outages")
+        for lost, back in run.outages:
+            print(f"  connection lost at {lost:.1f} s, back at {back:.1f} s ({back - lost:.1f} s)")
     except ConnectionError as exc:
         print(f"detector stopped: {exc}", file=sys.stderr)
         return 1
@@ -153,4 +163,6 @@ def register(subparsers) -> None:
     parser.add_argument("--threshold", type=float, default=4.0, help="alarm score threshold (default 4)")
     parser.add_argument("--confirm", type=int, default=3,
                         help="consecutive samples above the threshold before an alarm (default 3)")
+    parser.add_argument("--reconnect", type=float, metavar="S",
+                        help="after a lost connection, retry every S seconds instead of exiting")
     parser.set_defaults(func=cmd_detector)

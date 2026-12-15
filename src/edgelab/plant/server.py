@@ -9,6 +9,7 @@ leaks on a schedule and records the interlock's reaction time.
 
 import argparse
 import asyncio
+import csv
 import time
 from collections.abc import Callable
 
@@ -139,6 +140,18 @@ def status_line(device: CoolantPlantDevice) -> str:
     )
 
 
+LOG_FIELDS = ["t_s", "load_kw", "supply_c", "return_c", "valve", "flow_kg_s", "tank_level",
+              "failsafe", "isolated", "pump_on", "alarm"]
+
+
+def log_row(device: CoolantPlantDevice) -> list:
+    """One row of the plant log: the state after the latest step, for control error analysis."""
+    loop = device.loop
+    return [f"{device.t:.1f}", f"{loop.heat_load_w / 1000:.1f}", f"{loop.supply_c:.4f}", f"{loop.return_c:.4f}",
+            f"{loop.valve:.4f}", f"{loop.flow_kg_s:.3f}", f"{loop.tank_level:.4f}", int(device.failsafe),
+            int(loop.isolated), int(loop.pump_speed > 0.0), int(device.alarm)]
+
+
 def cmd_plant(args: argparse.Namespace) -> int:
     loop = CoolantLoop()
     operator = None
@@ -148,10 +161,18 @@ def cmd_plant(args: argparse.Namespace) -> int:
     profile = LoadProfile(loop.params.design_load_w, seed=args.seed)
     device = CoolantPlantDevice(loop, profile, args.watchdog, operator)
     status_steps = 50  # 5 s at the 100 ms plant step
+    log_steps = 10  # one log row per second
     reported = 0
+    log_file = open(args.log, "w", newline="") if args.log else None
+    log = csv.writer(log_file) if log_file else None
+    if log:
+        log.writerow(LOG_FIELDS)
 
     def on_step(dev: CoolantPlantDevice) -> None:
         nonlocal reported
+        if log and dev.tick % log_steps == 0:
+            log.writerow(log_row(dev))
+            log_file.flush()
         if dev.tick % status_steps == 0:
             print(status_line(dev), flush=True)
         if operator is not None:
@@ -165,6 +186,9 @@ def cmd_plant(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         print("plant stopped")
     finally:
+        if log_file:
+            log_file.close()
+            print(f"plant log written to {args.log}")
         if operator is not None and operator.cycles:
             print(describe(operator.cycles[-1]))
             if args.events:
@@ -193,4 +217,5 @@ def register(subparsers) -> None:
     parser.add_argument("--leak-sensor-fault", action="store_true",
                         help="the leak sensor never reports wet, to test the tank level trip")
     parser.add_argument("--events", metavar="FILE", help="write one CSV row per leak cycle to FILE")
+    parser.add_argument("--log", metavar="FILE", help="write the plant state once per second to FILE as CSV")
     parser.set_defaults(func=cmd_plant)

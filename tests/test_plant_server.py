@@ -126,3 +126,14 @@ def test_isolation_holds_when_vplc_is_gone():
     assert device.loop.valve == FAILSAFE_VALVE
     assert device.loop.isolated
     assert device.loop.pump_speed == 0.0
+
+
+def test_log_row_reports_the_plant_state():
+    from edgelab.plant.server import LOG_FIELDS, log_row
+
+    device = make_device()
+    device.step(0.1)
+    row = dict(zip(LOG_FIELDS, log_row(device)))
+    assert row["t_s"] == "0.1"
+    assert float(row["supply_c"]) == pytest.approx(device.loop.supply_c, abs=1e-4)
+    assert (row["failsafe"], row["isolated"], row["pump_on"], row["alarm"]) == (1, 0, 1, 0)

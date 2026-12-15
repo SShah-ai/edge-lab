@@ -8,7 +8,8 @@ from edgelab.plant.coolant import CoolantLoopParams, operating_point
 from edgelab.sim import DEFAULT_LAMBDA_S, SETPOINT_C
 from edgelab.vplc.interlock import LeakInterlock, ProtectedCoolantControl, describe_reason
 from edgelab.vplc.pid import PID, lambda_tuning
-from edgelab.vplc.scan import CoolantControl, ScanCycle
+from edgelab.vplc.scan import CoolantControl
+from edgelab.vplc.supervise import run_supervised
 from edgelab.vplc.timing import TimingRecorder
 
 
@@ -19,9 +20,23 @@ def cmd_vplc(args: argparse.Namespace) -> int:
     _, gain, tau = operating_point(params, SETPOINT_C, params.design_load_w)
     pid = PID(*lambda_tuning(gain, tau, args.lambda_s))
     io = ModbusCoolantIO(args.host, args.port)
-    recorder = TimingRecorder(args.scan_ms / 1000)
-
+    period_s = args.scan_ms / 1000
+    recorder = TimingRecorder(period_s)
+    status_scans = max(1, round(5.0 / period_s))
+    program: ProtectedCoolantControl | None = None
     was_tripped = False
+
+    def prepare(first: dict[str, float], resumed: bool) -> ProtectedCoolantControl:
+        nonlocal program
+        if program is None:
+            # Bumpless: the first command equals the valve position read back now.
+            pid.reset(first["valve_pos"], first["supply_temp_c"] - SETPOINT_C)
+            program = ProtectedCoolantControl(CoolantControl(SETPOINT_C, pid), LeakInterlock(), first["valve_pos"])
+            print(f"vPLC connected to {args.host}:{args.port}, scan {args.scan_ms:g} ms, "
+                  f"lambda {args.lambda_s:g} s (Ctrl+C to stop)", flush=True)
+        elif resumed:
+            program.resume(first)
+        return program
 
     def on_scan(n: int, tags: dict[str, float]) -> None:
         nonlocal was_tripped
@@ -39,18 +54,14 @@ def cmd_vplc(args: argparse.Namespace) -> int:
                   f"plant tick {tags['plant_tick']:5.0f}{'  TRIPPED' if tripped else ''}",
                   flush=True)
 
+    def on_event(text: str) -> None:
+        print(f"vPLC: {text}", flush=True)
+
     try:
-        io.connect()
-        first = io.read_inputs()
-        # Bumpless: the first command equals the valve position read back now.
-        pid.reset(first["valve_pos"], first["supply_temp_c"] - SETPOINT_C)
-        program = ProtectedCoolantControl(CoolantControl(SETPOINT_C, pid), LeakInterlock(), first["valve_pos"])
-        cycle = ScanCycle(io, program, args.scan_ms / 1000)
-        status_scans = max(1, round(5.0 / cycle.period_s))
-        print(f"vPLC connected to {args.host}:{args.port}, scan {args.scan_ms:g} ms, "
-              f"lambda {args.lambda_s:g} s (Ctrl+C to stop)", flush=True)
-        scans = cycle.run(duration_s=args.duration, on_scan=on_scan, on_timing=recorder.add)
-        print(f"vPLC finished after {scans} scans")
+        run = run_supervised(io, prepare, period_s, args.duration, args.reconnect, on_scan, recorder.add, on_event)
+        print(f"vPLC finished after {run.scans} scans, {len(run.outages)} outages")
+        for lost, back in run.outages:
+            print(f"  connection lost at {lost:.1f} s, back at {back:.1f} s ({back - lost:.1f} s)")
     except ConnectionError as exc:
         # A non-zero exit code tells a supervisor (systemd, Kubernetes) that the vPLC failed.
         print(f"vPLC stopped: {exc}", file=sys.stderr)
@@ -77,4 +88,6 @@ def register(subparsers) -> None:
     parser.add_argument("--scan-ms", type=float, default=100.0, help="scan period in ms (default 100)")
     parser.add_argument("--duration", type=float, help="stop after this many seconds (default: run until Ctrl+C)")
     parser.add_argument("--timing", metavar="FILE", help="write one CSV row of timing per scan to FILE")
+    parser.add_argument("--reconnect", type=float, metavar="S",
+                        help="after a lost connection, retry every S seconds instead of exiting")
     parser.set_defaults(func=cmd_vplc)
