@@ -5,7 +5,7 @@ leak sensor is wet or the expansion tank level falls below low-low (50 %).
 A trip stops the pump, closes the rack-side isolation valve and turns the alarm
 beacon on. It latches: it stays tripped until both trip conditions are gone and
 the operator presses the reset button. While tripped, the PI is held; after the
-reset it restarts bumpless. Code: `src/edgelab/vplc/interlock.py`.
+reset it continues from its held state. Code: `src/edgelab/vplc/interlock.py`.
 
 The facility water valve is not part of the trip. A leak on the rack side does
 not pass through it, and its own fail-safe (fail open when the vPLC heartbeat
@@ -82,16 +82,25 @@ Distribution (number of leaks out of 100):
 
 ## Cost of a trip
 
-Each trip kept the loop isolated for 21 to 22 s. With no flow, the rack heat
-warms the coolant at Q / C: about 0.09 K/s at 360 kW training load. With a
-leak every 60 s the PI could not bring the supply back to 35 deg C before the
-next trip, and the peak supply temperature per cycle climbed during training
-load, to 42.44 deg C in cycle 49; it fell back during idle load (36.8 deg C in
-cycle 35). That is above the 30-37 deg C band cited in `coolant.py`.
+Each trip keeps the loop isolated for 21 to 22 s. With no flow, the rack heat
+warms the coolant: 0.0867 K/s on average at 360 kW training load, 1.82 to
+1.88 K per trip. After the reset the PI opens the facility water valve fully,
+and at 360 kW the supply then falls by about 0.045 K/s, so in the 39 s before
+the next leak it cannot quite return to 35 deg C. With a leak every 60 s at
+training load, the peak supply settled near 38.0 deg C (38.02 deg C at most).
+That is above the 30-37 deg C band cited in `coolant.py`. Measured in
+experiment 1 with the corrected controller (docs/edge-vs-cloud.md,
+`results/m5/controller-v2/edge-plant.csv`).
 
-This is a property of the test schedule (a leak every minute) and of the
-model, which has no GPU throttling or load shedding, so it is pessimistic.
-It shows why a real leak trip needs a matching action on the IT side.
+The 100-leak run above used a controller that reset the PI after each trip.
+That reset removed the error built up during the trip, and the peak supply
+climbed to 42.44 deg C in cycle 49. It was a bug, fixed in commit 390b7aa and
+described in docs/edge-vs-cloud.md. The reaction times above do not depend on
+it: the interlock runs before the PI.
+
+The schedule (a leak every minute) and the model (no GPU throttling or load
+shedding) make this pessimistic. It shows why a real leak trip needs a
+matching action on the IT side.
 
 ## Not covered yet
 
