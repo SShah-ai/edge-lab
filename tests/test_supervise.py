@@ -85,14 +85,15 @@ def test_reconnects_and_counts_the_outage():
     assert timings[-1].start_s < 2.0
 
 
-def test_resume_continues_from_the_valve_position_and_keeps_a_trip():
+def test_resume_continues_the_pi_and_keeps_a_trip():
     pid = PID(kp=0.25, ki=0.002)
     pid.reset(0.6)
     program = ProtectedCoolantControl(CoolantControl(35.0, pid), LeakInterlock(), 0.6)
     inputs = {"leak_detected": 0.0, "tank_level": 0.8, "reset_button": 0.0, "supply_temp_c": 36.0,
               "valve_pos": 1.0}
     program.resume(inputs)  # the plant failed safe to a fully open valve during the outage
-    assert program.run(inputs, 0.1)["valve_cmd"] == pytest.approx(1.0, abs=1e-3)
+    # The PI continues from its state before the outage: 0.6 + kp * 1 K.
+    assert program.run(inputs, 0.1)["valve_cmd"] == pytest.approx(0.85, abs=1e-3)
 
     program.run({**inputs, "leak_detected": 1.0}, 0.1)
     program.resume(inputs)

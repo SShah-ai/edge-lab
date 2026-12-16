@@ -72,10 +72,14 @@ class ScanCycle:
         self.program = program
         self.period_s = period_s
 
-    def scan(self) -> Tags:
-        """Run one scan and return the input snapshot together with the outputs."""
+    def scan(self, dt: float | None = None) -> Tags:
+        """Run one scan and return the input snapshot together with the outputs.
+
+        dt is the time since the previous scan, passed on to the program;
+        without it, the nominal period.
+        """
         inputs = self.io.read_inputs()
-        outputs = self.program.run(inputs, self.period_s)
+        outputs = self.program.run(inputs, self.period_s if dt is None else dt)
         self.io.write_outputs(outputs)
         return {**inputs, **outputs}
 
@@ -92,15 +96,20 @@ class ScanCycle:
         Scan n is due at start + n * period_s, computed from the start each time,
         so small delays never add up. A scan that overruns its slot skips the
         missed slots and waits for the next one, keeping scans on the same time grid.
+        The program gets the real time since the previous scan started as dt, so
+        a controller still integrates correctly when slots are skipped.
         on_timing receives when each scan was due, started and ended.
         """
         start = clock()
         end = math.inf if duration_s is None else start + duration_s
         slot = 0
         scans = 0
+        previous: float | None = None
         while True:
             began = clock()
-            tags = self.scan()
+            dt = self.period_s if previous is None else began - previous
+            previous = began
+            tags = self.scan(dt)
             finished = clock()
             if on_timing is not None:
                 on_timing(ScanTiming(scans, slot, slot * self.period_s, began - start, finished - start))

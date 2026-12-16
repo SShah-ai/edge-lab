@@ -62,8 +62,11 @@ class LeakInterlock:
 class ProtectedCoolantControl:
     """The vPLC program: interlock first, then the PI loop unless tripped.
 
-    While tripped the PI is held (not updated) and the valve command keeps its
-    last value. After a reset the PI restarts bumpless from that value.
+    While tripped the PI is held: it is not updated and keeps its state, and
+    the valve command keeps its last value. After the reset the PI continues
+    from that held state, so its first output responds to the error that built
+    up during the trip. (Resetting the PI to the held valve position at that
+    moment would hide that error from the controller.)
     """
 
     def __init__(self, control: CoolantControl, interlock: LeakInterlock, start_valve: float) -> None:
@@ -72,24 +75,18 @@ class ProtectedCoolantControl:
         self.valve_cmd = start_valve
 
     def resume(self, inputs: Mapping[str, float]) -> None:
-        """After a lost connection: continue bumpless from the valve position the plant reports.
+        """After a lost connection: the PI continues from its state before the outage.
 
-        The interlock keeps its state: a trip stays latched through an outage.
+        The interlock keeps its state too: a trip stays latched through an outage,
+        and a held valve command starts from the position the plant reports.
         """
         self.valve_cmd = inputs["valve_pos"]
-        if not self.interlock.tripped:
-            error = inputs["supply_temp_c"] - self.control.setpoint_c
-            self.control.pid.reset(self.valve_cmd, error)
 
     def run(self, inputs: Mapping[str, float], dt: float) -> Tags:
-        was_tripped = self.interlock.tripped
         tripped = self.interlock.update(inputs)
         if tripped:
             return {"valve_cmd": self.valve_cmd, "pump_cmd": 0.0, "isolate": 1.0, "alarm": 1.0,
                     "tripped": 1.0, "trip_reason": float(self.interlock.reason)}
-        if was_tripped:
-            error = inputs["supply_temp_c"] - self.control.setpoint_c
-            self.control.pid.reset(self.valve_cmd, error)
         self.valve_cmd = self.control.run(inputs, dt)["valve_cmd"]
         return {"valve_cmd": self.valve_cmd, "pump_cmd": 1.0, "isolate": 0.0, "alarm": 0.0,
                 "tripped": 0.0, "trip_reason": 0.0}

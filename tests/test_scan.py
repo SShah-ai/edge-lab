@@ -128,3 +128,27 @@ def test_run_reports_timing_of_each_scan():
     assert [t.slot for t in timings] == [0, 1, 3]  # scan 1 overran, slot 2 skipped
     assert [t.scan_time_s for t in timings] == pytest.approx([0.002, 0.15, 0.002])
     assert all(t.lateness_s == pytest.approx(0.0) for t in timings)
+
+
+class DtRecorder:
+    def __init__(self):
+        self.dts = []
+
+    def run(self, inputs, dt):
+        self.dts.append(dt)
+        return {}
+
+
+def test_run_passes_the_real_time_since_the_previous_scan_as_dt():
+    clock = FakeClock()
+    io = SlowIO(clock, [0.002, 0.25, 0.002, 0.002])
+    program = DtRecorder()
+    ScanCycle(io, program, period_s=0.1).run(duration_s=0.6, clock=clock.time, sleep=clock.sleep)
+    # Scans start at 0.0, 0.1, then (after the 250 ms overrun) 0.4 and 0.5.
+    assert program.dts == pytest.approx([0.1, 0.1, 0.3, 0.1])
+
+
+def test_scan_without_dt_uses_the_nominal_period():
+    program = DtRecorder()
+    ScanCycle(RecordingIO(), program, period_s=0.1).scan()
+    assert program.dts == [0.1]
