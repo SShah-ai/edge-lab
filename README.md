@@ -150,3 +150,7 @@ own user. `cut` drops every packet, and `clear` removes delay and loss.
 | `docs/` | design and one document per measurement |
 | `results/` | raw CSV data from the runs |
 | `tests/` | pytest suite |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
