@@ -66,15 +66,16 @@ rule. `down` removes everything that `up` created.
 | 8. Kubernetes manifests, allocator Kubernetes backend, experiments on the cluster | planned |
 | 9. Runbooks and notes on running the manifests on StarlingX | planned |
 
-Milestone 5 so far: the lab script, reconnects after a lost link, and a first round of the edge versus
-cloud experiment. That round showed two controller bugs. After a trip, the PI restarted from a reset that
-hid the control error. When scans overran, the PI integrated with the nominal period instead of the real
-one. Both are fixed, and the experiment is being run again. Its results are not reported here yet.
+Milestone 5 so far: the lab script, reconnects after a lost link, and experiment 1, edge versus cloud
+control. Its first round showed two controller bugs. After a trip, the PI restarted from a reset that hid
+the control error. When scans overran, the PI integrated with the nominal period instead of the real one.
+Both are fixed, and the second round ran with the corrected controller. Next: the WAN outage experiment.
 
 ## Results
 
-Measured on the edge laptop, with everything on one machine and no WAN in between. Each document
-describes the method and the conditions of its runs.
+Measured on the edge laptop. The edge versus cloud row uses the single-machine lab with emulated WAN delay;
+the other rows have everything on one machine and no WAN in between. Each document describes the method
+and the conditions of its runs.
 
 | Measurement | Result | Source |
 | --- | --- | --- |
@@ -84,6 +85,7 @@ describes the method and the conditions of its runs.
 | Leak interlock reaction time, 100 leaks | p50 44.068 ms, p99 97.360 ms, max 98.840 ms; all 100 isolated | [docs/interlock.md](docs/interlock.md) |
 | Hot spot detection latency, 100 hot spots | p50 8.37 s, max 11.74 s; 100 of 100 detected, 0 false alarms | [docs/detector.md](docs/detector.md) |
 | Bytes into the cloud broker, 3 vibration sensors | features only 632.3 B/s, features and raw 60 783 B/s, a factor of 96 | [docs/bandwidth.md](docs/bandwidth.md) |
+| vPLC and detector at the edge, then in the cloud behind 0, 20 and 50 ms each way, 30 leaks and 15 hot spots per run | interlock reaction max 99.9, 99.9, 137.4 and 393.1 ms; peak supply 37.98 to 38.02 °C and 15 of 15 hot spots detected in every run | [docs/edge-vs-cloud.md](docs/edge-vs-cloud.md) |
 
 The interlock reaction time is set by the 100 ms scan period: the wait until the next scan reads the
 sensor, plus about 1 ms for the read, program and write. The detection latency is set by how fast the hot
