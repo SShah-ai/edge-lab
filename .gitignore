@@ -27,3 +27,7 @@ node-token
 *.db
 *.db-wal
 *.db-shm
+
+# Private working notes, kept in a separate private repository
+.brief/
+EdCArch.md
