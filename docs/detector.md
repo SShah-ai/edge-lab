@@ -53,7 +53,7 @@ sample confirmation is what keeps them from raising alarms.
   hot spot is active.
 
 Run: 100 hot spots, about 3 h 22 min, on the edge laptop on 2026-12-12, at
-commit 119e480. Same conditions as docs/timing.md: kernel 7.0.0-44-generic,
+commit 272bd92. Same conditions as docs/timing.md: kernel 7.0.0-44-generic,
 Python 3.14.4, power profile performance, AC adapter connected, loopback only,
 laptop otherwise idle. Seed 0.
 

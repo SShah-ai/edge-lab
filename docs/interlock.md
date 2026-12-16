@@ -41,7 +41,7 @@ Synthetic values chosen for the simulation (`src/edgelab/plant/coolant.py`,
 - The vPLC scans every 100 ms and reads all inputs in one request.
 
 Run: 100 leak cycles, about 101 minutes, on the edge laptop on 2026-12-11/12, at
-commit 4cbbd37. Same conditions as docs/timing.md: kernel 7.0.0-44-generic,
+commit 1c59a80. Same conditions as docs/timing.md: kernel 7.0.0-44-generic,
 Python 3.14.4, power profile performance, AC adapter connected, loopback only,
 laptop otherwise idle. The default load scenario repeated underneath, so leaks
 happened at idle, training and inference load.

@@ -30,7 +30,7 @@ in milestone 5 the same bridge runs over an emulated WAN.
 | B | `edge-raw.conf` | features and raw blocks (for comparison) |
 
 Both runs: 1800 s of sensor data, 60 s meter windows, on the edge laptop on
-2026-12-12, at commit 64fde78. Same conditions as docs/timing.md: kernel
+2026-12-12, at commit c0545fa. Same conditions as docs/timing.md: kernel
 7.0.0-44-generic, Python 3.14.4, power profile performance, AC adapter
 connected, loopback only, laptop otherwise idle. Commands (run B uses
 `edgelab-edge-raw.conf` and `bandwidth-raw.csv`):

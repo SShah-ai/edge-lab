@@ -2,7 +2,7 @@
 
 How well the vPLC keeps its 100 ms scan schedule when it controls the plant
 over Modbus TCP, on an idle laptop and with every CPU busy. Measured on the edge
-laptop on 2026-12-08, at commit 4d36a0e. Raw data, one row per scan:
+laptop on 2026-12-08, at commit 6d93700. Raw data, one row per scan:
 `results/m2/timing-idle.csv` and `results/m2/timing-stress.csv`.
 
 ## Method
@@ -105,5 +105,5 @@ Milestone 6 (co-existence) repeats run B with the allocator giving the vPLC
 guaranteed CPU and compares the tail with these results.
 
 These runs used the plant model before the heat exchanger cap (commit
-6101582). The cap only changes the plant above 80 % valve opening and does not
+2bf469c). The cap only changes the plant above 80 % valve opening and does not
 change the timing measurement.
