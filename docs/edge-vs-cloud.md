@@ -118,7 +118,7 @@ No run lost a connection.
 On these numbers, the leak interlock belongs at the edge: its reaction time depends directly on the WAN,
 and behind 50 ms its task cannot keep its 100 ms period. The PI loop and the thermal detector could run at
 a nearby cloud site without measurable loss, as long as the link works. What happens when it does not is
-experiment 3.
+experiment 3 (docs/outage.md).
 
 ## The cost of a trip
 
@@ -166,7 +166,7 @@ a reconnect, and dt is 0.3 s after a scan that skipped two slots.
 
 ## Not covered yet
 
-- No packet loss and no jitter beyond the netem settings above; no WAN outages (experiment 3).
+- No packet loss and no jitter beyond the netem settings above; WAN outages are in docs/outage.md.
 - 30 leaks and 15 hot spots per run; the 100-leak and 100-hot-spot runs in docs/interlock.md and
   docs/detector.md give the tighter distributions at the edge.
 - The vPLC at the cloud site still runs a 100 ms task. A cloud vPLC would more likely run a longer period

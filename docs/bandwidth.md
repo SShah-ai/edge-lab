@@ -94,7 +94,7 @@ a buffer of them at the edge and send raw data on request.
 ## Not covered yet
 
 - No WAN in between: the brokers share one laptop. Milestone 5 adds netem
-  delay and outages to this bridge.
+  delay and outages to this bridge (docs/edge-vs-cloud.md, docs/outage.md).
 - Compression of raw blocks (for example sending only changes, or a lossless
   compressor) was not tried; it would narrow the gap, at a CPU cost at the
   edge.

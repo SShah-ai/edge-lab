@@ -112,8 +112,7 @@ Detection latency distribution (number of hot spots out of 100):
 
 Detection latency is set by the hot spot's rise rate and the three-sample
 confirmation, not by computing: a whole poll, both Modbus requests and the
-algorithm, took at most 3.6 ms. Experiment 1 runs the detector on the cloud
-site, where every poll crosses the emulated WAN. With 1 s samples and 6 to
-12 s latencies, we expect a WAN round trip of tens of milliseconds to change
-these results little; experiment 1 will measure it, and the WAN outage
-experiment will show what happens when the link is cut.
+algorithm, took at most 3.6 ms. Behind an emulated WAN of up to 50 ms each way
+the latency did not change (docs/edge-vs-cloud.md); during a WAN outage a
+detector at the cloud site only sees a hot spot after the link returns
+(docs/outage.md).

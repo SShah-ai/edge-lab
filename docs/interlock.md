@@ -117,6 +117,6 @@ matching action on the IT side.
 ## Meaning for the project
 
 At the edge, the reaction time is set by the scan period: up to one period
-plus about 1 ms. Experiment 1 runs the vPLC on the cloud site, where every
-read and write also crosses the emulated WAN, and compares the result with
-this table.
+plus about 1 ms. Behind an emulated WAN the reaction time grows with the delay
+(docs/edge-vs-cloud.md), and during a WAN outage a vPLC at the cloud site does
+not isolate a leak at all (docs/outage.md).
