@@ -1,0 +1,3 @@
+kind,number,cell,start_ms,alarm_ms,latency_ms,alarm_cell,excess_k
+hotspot,1,5,121343.642,168597.332,47253.689,5,4.000
+hotspot,2,32,241179.187,249198.003,8018.816,32,1.069
