@@ -10,6 +10,7 @@ leaks on a schedule and records the interlock's reaction time.
 import argparse
 import asyncio
 import csv
+import sys
 import time
 from collections.abc import Callable
 
@@ -185,6 +186,9 @@ def cmd_plant(args: argparse.Namespace) -> int:
         asyncio.run(serve(device, args.host, args.port, duration_s=args.duration, on_step=on_step))
     except KeyboardInterrupt:
         print("plant stopped")
+    except OSError as exc:
+        print(f"plant: {exc}", file=sys.stderr)
+        return 1
     finally:
         if log_file:
             log_file.close()

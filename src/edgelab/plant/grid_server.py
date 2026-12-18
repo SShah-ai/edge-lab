@@ -203,6 +203,9 @@ def cmd_grid(args: argparse.Namespace) -> int:
                           on_step=on_step))
     except KeyboardInterrupt:
         print("grid stopped")
+    except OSError as exc:
+        print(f"grid: {exc}", file=sys.stderr)
+        return 1
     finally:
         if device.hotspots:
             detected = sum(h.alarm_s is not None for h in device.hotspots)

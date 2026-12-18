@@ -28,7 +28,10 @@ async def serve(
     on_step: Callable[[ModbusDevice], None] | None = None,
     unit_id: int = 1,
 ) -> None:
-    """Serve Modbus TCP and step the device every step_s seconds of wall time."""
+    """Serve Modbus TCP and step the device every step_s seconds of wall time.
+
+    Raises OSError, before the first step, when it cannot listen on host:port.
+    """
     from pymodbus.server import ModbusTcpServer
     from pymodbus.simulator import DataType, SimData, SimDevice
 
@@ -51,7 +54,12 @@ async def serve(
         action=on_request,
     )
     server = ModbusTcpServer(sim, address=(host, port))
-    server_task = asyncio.create_task(server.serve_forever())
+    try:
+        # Listen before simulating: when the address is taken, stop here instead of
+        # simulating a device that no client can reach.
+        await server.serve_forever(background=True)
+    except RuntimeError as exc:
+        raise OSError(f"cannot listen on {host}:{port}; is another server still running there?") from exc
 
     clock = asyncio.get_running_loop()
     start = clock.time()
@@ -65,4 +73,3 @@ async def serve(
                 on_step(device)
     finally:
         await server.shutdown()
-        server_task.cancel()

@@ -135,3 +135,28 @@ def test_vplc_reconnects_when_the_plant_comes_back(capsys):
     assert "connection lost" in out
     assert "connection back" in out
     assert "1 outages" in out
+
+
+def test_a_second_server_on_a_used_port_stops_instead_of_running_without_a_server():
+    port = free_port()
+    loop = CoolantLoop()
+    first = CoolantPlantDevice(loop, LoadProfile(loop.params.design_load_w, segments=(Idle(60.0),)))
+    thread = threading.Thread(target=asyncio.run, args=(serve(first, port=port, duration_s=2.0),), daemon=True)
+    thread.start()
+    time.sleep(0.5)
+    second = CoolantPlantDevice(CoolantLoop(), LoadProfile(loop.params.design_load_w, segments=(Idle(60.0),)))
+    started = time.monotonic()
+    with pytest.raises(OSError, match="cannot listen"):
+        asyncio.run(serve(second, port=port, duration_s=5.0))
+    assert time.monotonic() - started < 1.0  # it stopped at once, without simulating
+    assert second.tick == 0
+    thread.join(timeout=5)
+
+
+def test_plant_command_exits_with_an_error_when_its_port_is_taken(capsys):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        assert main(["plant", "--port", str(port), "--duration", "5"]) == 1
+    assert "cannot listen" in capsys.readouterr().err
