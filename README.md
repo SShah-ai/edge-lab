@@ -60,16 +60,16 @@ rule. `down` removes everything that `up` created.
 | 2. Plant simulator, vPLC with scan cycle and PI control, scan timing | done |
 | 3. Leak interlock and thermal detector, reaction and detection latency | done |
 | 4. MQTT path: vibration sensors, FFT features, bridge, historian, bandwidth | done |
-| 5. Single-machine lab with emulated WAN, edge versus cloud, WAN outages | in progress |
+| 5. Single-machine lab with emulated WAN, edge versus cloud, WAN outages | done |
 | 6. Latency-aware CPU allocator, co-existence of critical and non-critical work | next |
 | 7. Two-laptop k3s cluster with Ansible | planned |
 | 8. Kubernetes manifests, allocator Kubernetes backend, experiments on the cluster | planned |
 | 9. Runbooks and notes on running the manifests on StarlingX | planned |
 
-Milestone 5 so far: the lab script, reconnects after a lost link, and experiment 1, edge versus cloud
-control. Its first round showed two controller bugs. After a trip, the PI restarted from a reset that hid
-the control error. When scans overran, the PI integrated with the nominal period instead of the real one.
-Both are fixed, and the second round ran with the corrected controller. Next: the WAN outage experiment.
+Milestone 5: the lab script, reconnects after a lost link, experiment 1 (edge versus cloud control) and
+experiment 3 (WAN outages). The first round of experiment 1 showed two controller bugs. After a trip, the PI
+restarted from a reset that hid the control error. When scans overran, the PI integrated with the nominal
+period instead of the real one. Both are fixed, and the second round ran with the corrected controller.
 
 ## Results
 
@@ -86,6 +86,7 @@ and the conditions of its runs.
 | Hot spot detection latency, 100 hot spots | p50 8.37 s, max 11.74 s; 100 of 100 detected, 0 false alarms | [docs/detector.md](docs/detector.md) |
 | Bytes into the cloud broker, 3 vibration sensors | features only 632.3 B/s, features and raw 60 783 B/s, a factor of 96 | [docs/bandwidth.md](docs/bandwidth.md) |
 | vPLC and detector at the edge, then in the cloud behind 0, 20 and 50 ms each way, 30 leaks and 15 hot spots per run | interlock reaction max 99.9, 99.9, 137.4 and 393.1 ms; peak supply 37.98 to 38.02 °C and 15 of 15 hot spots detected in every run | [docs/edge-vs-cloud.md](docs/edge-vs-cloud.md) |
+| WAN cut of 60, 300 and 600 s; MQTT bridge with default Mosquitto queue (1000 messages) | edge vPLC isolated all 16 leaks during the cuts; bridge lost 0, 0 and 814 features messages; a cloud vPLC isolated 0 of 1 leak during a 60 s cut | [docs/outage.md](docs/outage.md) |
 
 The interlock reaction time is set by the 100 ms scan period: the wait until the next scan reads the
 sensor, plus about 1 ms for the read, program and write. The detection latency is set by how fast the hot

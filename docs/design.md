@@ -143,7 +143,7 @@ available, Distributed Cloud management), taken from StarlingX documentation.
 3. Leak interlock and thermal anomaly detector; measure reaction and detection latency. (done)
 4. MQTT path: Mosquitto, vibration sensors, FFT analytics, historian; measure raw versus feature bandwidth.
    (done)
-5. Single-machine lab with emulated WAN; edge-versus-cloud and WAN outage experiments. (in progress)
+5. Single-machine lab with emulated WAN; edge-versus-cloud and WAN outage experiments. (done)
 6. Allocator (placement plus feedback loop, cgroup backend); co-existence experiment.
 7. Two-laptop cluster with Ansible: k3s server and agent (pinned version), node labels
    `edgelab/site=cloud|edge`, netem role, container image build (Docker) and import into containerd.
