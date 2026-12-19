@@ -6,6 +6,7 @@ from importlib.metadata import version as package_version
 
 from edgelab import sim
 from edgelab.allocator import placement
+from edgelab.allocator import runtime as allocator_runtime
 from edgelab.cloud import historian
 from edgelab.cloud import meter as mqtt_meter
 from edgelab.detector import runner as detector_runner
@@ -46,6 +47,7 @@ def register_commands(subparsers) -> None:
     historian.register(subparsers)
     mqtt_meter.register(subparsers)
     placement.register(subparsers)
+    allocator_runtime.register(subparsers)
 
 
 def build_parser() -> argparse.ArgumentParser:
