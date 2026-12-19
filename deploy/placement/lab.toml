@@ -1,0 +1,44 @@
+# Sites and workloads of the lab, for `edgelab place deploy/placement/lab.toml`.
+# Measured values name the document they come from. Targets, CPU requests and the uplink
+# capacity are synthetic values chosen for the example.
+
+# Try the cloud site first, so the edge keeps its resources for what must run there.
+prefer = ["cloud", "edge"]
+
+[sites.edge]
+local = true
+rtt_ms = 0.0        # devices on the same site; local Modbus time is part of processing_ms
+cpu = 8.0           # logical CPUs of the edge laptop (docs/design.md)
+
+[sites.cloud]
+local = false
+rtt_ms = 40.9       # vPLC scan p50 81.754 ms for two round trips behind 20 ms each way (docs/edge-vs-cloud.md)
+cpu = 8.0           # logical CPUs of the cloud laptop (docs/design.md)
+uplink_kbps = 256.0 # synthetic: a constrained site link
+
+[workloads.vplc]
+critical = true
+needs_local = true  # protection must work during a WAN outage (docs/outage.md)
+slo_ms = 150.0      # synthetic: leak isolation within 150 ms of the sensor turning wet
+period_ms = 100.0
+round_trips = 2     # one read and one write per scan
+processing_ms = 0.765  # vPLC scan time p50 at the edge (docs/edge-vs-cloud.md)
+cpu = 0.25
+
+[workloads.detector]
+critical = true
+needs_local = false # hot spot alarms may wait for the link to return (docs/outage.md)
+slo_ms = 15000.0    # synthetic: a hot spot alarm within 15 s
+period_ms = 200.0
+round_trips = 1     # one read per poll
+processing_ms = 0.788  # detector poll time p50 at the edge (docs/edge-vs-cloud.md)
+fixed_ms = 11740.0  # longest detection latency in 100 hot spots (docs/detector.md)
+cpu = 0.25
+
+[workloads.vibanalytics]
+cpu = 0.25
+input_kbps = 480.4  # raw vibration payload, 60 054 B/s (docs/bandwidth.md)
+
+[workloads.historian]
+cpu = 0.25
+input_kbps = 5.06   # features only (docs/bandwidth.md)

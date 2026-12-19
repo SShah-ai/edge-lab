@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from importlib.metadata import version as package_version
 
 from edgelab import sim
+from edgelab.allocator import placement
 from edgelab.cloud import historian
 from edgelab.cloud import meter as mqtt_meter
 from edgelab.detector import runner as detector_runner
@@ -44,6 +45,7 @@ def register_commands(subparsers) -> None:
     vibration_runner.register(subparsers)
     historian.register(subparsers)
     mqtt_meter.register(subparsers)
+    placement.register(subparsers)
 
 
 def build_parser() -> argparse.ArgumentParser:
