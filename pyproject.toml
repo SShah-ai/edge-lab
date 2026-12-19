@@ -9,7 +9,7 @@ description = "Edge and cloud testbed for a liquid-cooled AI data hall: vPLC coo
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["numpy>=2.4,<3", "paho-mqtt>=2.2,<3", "pymodbus>=3.16.2,<3.17"]
+dependencies = ["numpy>=2.4,<3", "paho-mqtt>=2.2,<3", "prometheus-client>=0.27,<1", "pymodbus>=3.16.2,<3.17"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

@@ -10,7 +10,7 @@ from edgelab.vplc.interlock import LeakInterlock, ProtectedCoolantControl, descr
 from edgelab.vplc.pid import PID, lambda_tuning
 from edgelab.vplc.scan import CoolantControl
 from edgelab.vplc.supervise import run_supervised
-from edgelab.vplc.timing import TimingRecorder
+from edgelab.vplc.timing import ScanTiming, TimingRecorder
 
 
 def cmd_vplc(args: argparse.Namespace) -> int:
@@ -23,6 +23,12 @@ def cmd_vplc(args: argparse.Namespace) -> int:
     period_s = args.scan_ms / 1000
     recorder = TimingRecorder(period_s)
     status_scans = max(1, round(5.0 / period_s))
+    metrics = None
+    if args.metrics_port is not None:
+        from edgelab.metrics import ScanMetrics
+
+        metrics = ScanMetrics("vplc", args.metrics_port)
+        print(f"vPLC metrics on http://127.0.0.1:{metrics.port}/metrics", flush=True)
     program: ProtectedCoolantControl | None = None
     was_tripped = False
 
@@ -57,8 +63,13 @@ def cmd_vplc(args: argparse.Namespace) -> int:
     def on_event(text: str) -> None:
         print(f"vPLC: {text}", flush=True)
 
+    def on_timing(timing: ScanTiming) -> None:
+        recorder.add(timing)
+        if metrics is not None:
+            metrics.observe(timing)
+
     try:
-        run = run_supervised(io, prepare, period_s, args.duration, args.reconnect, on_scan, recorder.add, on_event)
+        run = run_supervised(io, prepare, period_s, args.duration, args.reconnect, on_scan, on_timing, on_event)
         print(f"vPLC finished after {run.scans} scans, {len(run.outages)} outages")
         for lost, back in run.outages:
             print(f"  connection lost at {lost:.1f} s, back at {back:.1f} s ({back - lost:.1f} s)")
@@ -70,6 +81,8 @@ def cmd_vplc(args: argparse.Namespace) -> int:
         print("vPLC stopped")
     finally:
         io.close()
+        if metrics is not None:
+            metrics.close()
         if recorder.timings:
             print(recorder.format_summary())
             if args.timing:
@@ -88,6 +101,8 @@ def register(subparsers) -> None:
     parser.add_argument("--scan-ms", type=float, default=100.0, help="scan period in ms (default 100)")
     parser.add_argument("--duration", type=float, help="stop after this many seconds (default: run until Ctrl+C)")
     parser.add_argument("--timing", metavar="FILE", help="write one CSV row of timing per scan to FILE")
+    parser.add_argument("--metrics-port", type=int, metavar="PORT",
+                        help="serve scan timing for Prometheus on http://127.0.0.1:PORT/metrics")
     parser.add_argument("--reconnect", type=float, metavar="S",
                         help="after a lost connection, retry every S seconds instead of exiting")
     parser.set_defaults(func=cmd_vplc)

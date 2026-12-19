@@ -16,7 +16,7 @@ from edgelab.detector.thermal import DetectorParams, ThermalDetector
 from edgelab.plant.inlet_grid import InletGridParams
 from edgelab.vplc.scan import Tags
 from edgelab.vplc.supervise import run_supervised
-from edgelab.vplc.timing import TimingRecorder
+from edgelab.vplc.timing import ScanTiming, TimingRecorder
 
 
 class GridIO:
@@ -100,6 +100,12 @@ def cmd_detector(args: argparse.Namespace) -> int:
     program = DetectorProgram(ThermalDetector(mm.GRID_CELLS, params))
     io = GridIO(args.host, args.port)
     recorder = TimingRecorder(args.poll_ms / 1000)
+    metrics = None
+    if args.metrics_port is not None:
+        from edgelab.metrics import ScanMetrics
+
+        metrics = ScanMetrics("detector", args.metrics_port)
+        print(f"detector metrics on http://127.0.0.1:{metrics.port}/metrics", flush=True)
     last_alarm = 0
     samples = 0
     was_learning = True
@@ -134,9 +140,14 @@ def cmd_detector(args: argparse.Namespace) -> int:
     def on_event(text: str) -> None:
         print(f"detector: {text}", flush=True)
 
+    def on_timing(timing: ScanTiming) -> None:
+        recorder.add(timing)
+        if metrics is not None:
+            metrics.observe(timing)
+
     try:
         run = run_supervised(io, prepare, args.poll_ms / 1000, args.duration, args.reconnect, on_scan,
-                             recorder.add, on_event)
+                             on_timing, on_event)
         print(f"detector finished after {samples} samples, {len(run.outages)} outages")
         for lost, back in run.outages:
             print(f"  connection lost at {lost:.1f} s, back at {back:.1f} s ({back - lost:.1f} s)")
@@ -147,8 +158,13 @@ def cmd_detector(args: argparse.Namespace) -> int:
         print("detector stopped")
     finally:
         io.close()
+        if metrics is not None:
+            metrics.close()
         if recorder.timings:
             print(recorder.format_summary())
+            if args.timing:
+                recorder.write_csv(args.timing)
+                print(f"per-poll timing written to {args.timing}")
     return 0
 
 
@@ -165,4 +181,7 @@ def register(subparsers) -> None:
                         help="consecutive samples above the threshold before an alarm (default 3)")
     parser.add_argument("--reconnect", type=float, metavar="S",
                         help="after a lost connection, retry every S seconds instead of exiting")
+    parser.add_argument("--timing", metavar="FILE", help="write one CSV row of timing per poll to FILE")
+    parser.add_argument("--metrics-port", type=int, metavar="PORT",
+                        help="serve poll timing for Prometheus on http://127.0.0.1:PORT/metrics")
     parser.set_defaults(func=cmd_detector)
