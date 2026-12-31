@@ -73,7 +73,7 @@ edge analytics and the historian level 3, the cloud site levels 4 and 5.
 - **WAN**: `tc netem` adds delay and jitter to the traffic between the sites (for example 20 ms each way,
   plus or minus 2 ms) to stand in for a regional cloud, and can cut the link for outage tests. On one
   machine, `deploy/lab.sh` builds the two sites from a network namespace and a veth pair.
-- **Resource allocator** (planned):
+- **Resource allocator** (`edgelab place`, `edgelab allocate`; the Kubernetes backend is planned):
   1. Placement: critical workloads first. A site is feasible when network round trip plus processing time
      fits inside the workload's latency target (SLO). Prefer the cloud when it meets the target, and
      respect each site's CPU and uplink bandwidth.
@@ -125,8 +125,8 @@ Each choice is explained in more detail in the document named next to it.
    (`docs/bandwidth.md`).
 3. Autonomy: cut the WAN link for a set time. The edge must keep controlling; measure what the MQTT bridge
    queues, loses and resends when the link returns.
-4. Co-existence: critical services sharing CPU with analytics under no control, a fixed CPU cap, and the
-   allocator.
+4. Co-existence: critical services sharing CPU with analytics under no control, a fixed CPU cap, the
+   allocator, and real-time priority (`docs/coexistence.md`).
 
 ## StarlingX
 
@@ -145,7 +145,7 @@ available, Distributed Cloud management), taken from StarlingX documentation.
 4. MQTT path: Mosquitto, vibration sensors, FFT analytics, historian; measure raw versus feature bandwidth.
    (done)
 5. Single-machine lab with emulated WAN; edge-versus-cloud and WAN outage experiments. (done)
-6. Allocator (placement plus feedback loop, cgroup backend); co-existence experiment.
+6. Allocator (placement plus feedback loop, cgroup backend); co-existence experiment. (done)
 7. Two-laptop cluster with Ansible: k3s server and agent (pinned version), node labels
    `edgelab/site=cloud|edge`, netem role, container image build (Docker) and import into containerd.
 8. Kubernetes manifests (kustomize) and the allocator's Kubernetes backend; rerun the experiments on the
