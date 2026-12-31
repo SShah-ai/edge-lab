@@ -101,8 +101,8 @@ The coolant loop's time constant is about 135 s (docs/tuning.md), so delays of
 up to 20 ms do not affect temperature control at a 100 ms scan. A faster task
 on a busy node, for example a 10 ms interlock, would have overrun twice in run
 B (2 scans above 10 ms) and used 40 to 45 % of its period in 1498 scans.
-Milestone 6 (co-existence) repeats run B with the allocator giving the vPLC
-guaranteed CPU and compares the tail with these results.
+docs/coexistence.md repeats run B with CPU limits on the workers and with
+real-time priority for the vPLC.
 
 These runs used the plant model before the heat exchanger cap (commit
 2bf469c). The cap only changes the plant above 80 % valve opening and does not
