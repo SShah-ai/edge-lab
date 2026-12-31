@@ -5,9 +5,10 @@ http://127.0.0.1:PORT/metrics with one histogram: how long after its due moment 
 ended (lateness plus scan time), in seconds. This is the latency a task's target is about:
 a scan that starts late or runs long ends late.
 
-The buckets are fine between 1 and 2 ms, around the target of experiment 4, and coarse
-above it. A reader such as the CPU allocator works out a percentile over the last seconds
-from the change in the bucket counts, the way Prometheus's histogram_quantile does.
+The buckets are 0.1 ms wide between 1 and 2 ms, below the 2 ms target of experiment 4,
+and coarser elsewhere. A reader such as the CPU allocator works out a percentile over the
+last seconds from the change in the bucket counts, the way Prometheus's histogram_quantile
+does.
 
 prometheus_client is imported only when metrics are turned on, so the CLI stays light.
 """
@@ -15,8 +16,8 @@ prometheus_client is imported only when metrics are turned on, so the CLI stays 
 from edgelab.vplc.timing import ScanTiming
 
 METRIC = "edgelab_scan_completion_seconds"
-BUCKETS_S = (0.0005, 0.001, 0.00125, 0.0015, 0.00175, 0.002, 0.0025, 0.003, 0.004, 0.005,
-             0.01, 0.02, 0.05, 0.1)
+BUCKETS_S = (0.0005, 0.001, 0.0011, 0.0012, 0.0013, 0.0014, 0.0015, 0.0016, 0.0017, 0.0018,
+             0.0019, 0.002, 0.0025, 0.003, 0.004, 0.005, 0.01, 0.02, 0.05, 0.1)
 
 
 class ScanMetrics:

@@ -78,8 +78,9 @@ edge analytics and the historian level 3, the cloud site levels 4 and 5.
      fits inside the workload's latency target (SLO). Prefer the cloud when it meets the target, and
      respect each site's CPU and uplink bandwidth.
   2. Runtime control: a feedback loop every 0.5 to 1 s reads the critical services' p95 latency from their
-     Prometheus `/metrics` histograms. Above 80% of the SLO it halves the CPU allowed to non-critical work;
-     below 60% it gives back 0.1 CPU per step (additive increase, multiplicative decrease, as in TCP).
+     Prometheus `/metrics` histograms. Above 80% of the SLO it halves the CPU allowed to non-critical work
+     and waits for a full window of new scans; otherwise it gives back 0.1 CPU per step (additive increase,
+     multiplicative decrease, as in TCP).
   3. Backends: in-place pod resize for Kubernetes (the `resize` subresource, stable since Kubernetes 1.35),
      and Linux cgroups for the single-machine version.
 - **Kubernetes mechanics** (planned): PriorityClasses for critical and non-critical work, Guaranteed QoS

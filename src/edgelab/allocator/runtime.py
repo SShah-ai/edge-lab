@@ -8,13 +8,21 @@ non-critical work, by additive increase and multiplicative decrease, as TCP does
 congestion window:
 
 - any task above 80 % of the target: halve the limit;
-- every task below 60 % of the target: give back 0.1 CPU;
-- otherwise, or when a task has no new scans: keep the limit.
+- otherwise: give back 0.1 CPU, so the limit keeps probing for the most it can allow;
+- no decision while a task has no new scans, or less than a full window of them.
+
+A decrease starts a new window: the scans from before it say nothing about the new limit,
+so the next decision waits until 5 s of scans have run under it.
 
 The limit stays between --min-cpu and --max-cpu and is written to the cgroup's cpu.max
-file as a quota per 100 ms period: 1.5 CPUs is "150000 100000". On a cgroup v2 system the
-file is /sys/fs/cgroup + the unit's ControlGroup, as `systemctl --user show -p ControlGroup`
-prints it. systemd does not rewrite cpu.max unless the unit's CPU properties are changed.
+file as a quota per 97 ms period: 1.5 CPUs is "145500 97000". The usual 100 ms period would
+stay in step with the vPLC's 100 ms scan: every scan of a run would meet the same part of
+the quota period, and the result would depend on when the run started. At 97 ms the scans
+move through the whole period every 3.2 s, inside one window.
+
+On a cgroup v2 system the file is /sys/fs/cgroup + the unit's ControlGroup, as
+`systemctl --user show -p ControlGroup` prints it. systemd does not rewrite cpu.max unless
+the unit's CPU properties are changed.
 
 With --dry-run nothing is written: the allocator only logs what it would do.
 """
@@ -31,7 +39,7 @@ from pathlib import Path
 
 from edgelab.metrics import METRIC
 
-PERIOD_US = 100_000
+PERIOD_US = 97_000
 
 
 @dataclass(frozen=True)
@@ -93,30 +101,26 @@ class Aimd:
     min_cpu: float = 0.5
     max_cpu: float = 8.0
     high: float = 0.8
-    low: float = 0.6
     increase: float = 0.1
     decrease: float = 0.5
 
     def step(self, latencies_s: list[float | None]) -> str:
-        """Apply one step for the tasks' latest percentiles; return what was done."""
+        """Apply one step for the tasks' latest percentiles; return what happened to the limit."""
         if not latencies_s or any(x is None for x in latencies_s):
             return "hold"
-        worst = max(latencies_s) / self.target_s
-        if worst > self.high:
-            new = max(self.min_cpu, self.cpu * self.decrease)
-            action = "decrease"
-        elif worst < self.low:
-            new = min(self.max_cpu, self.cpu + self.increase)
-            action = "increase"
+        before = self.cpu
+        if max(latencies_s) > self.high * self.target_s:
+            self.cpu = max(self.min_cpu, self.cpu * self.decrease)
         else:
-            return "hold"
-        self.cpu = round(new, 6)
-        return action
+            self.cpu = min(self.max_cpu, round(self.cpu + self.increase, 6))
+        if self.cpu == before:
+            return "hold"  # already at the lowest or highest limit
+        return "decrease" if self.cpu < before else "increase"
 
 
-def write_cpu_max(cgroup: Path, cpu: float) -> None:
-    """Limit the cgroup to cpu CPUs: a quota of cpu x 100 ms in every 100 ms period."""
-    (cgroup / "cpu.max").write_text(f"{round(cpu * PERIOD_US)} {PERIOD_US}\n")
+def write_cpu_max(cgroup: Path, cpu: float, period_us: int = PERIOD_US) -> None:
+    """Limit the cgroup to cpu CPUs: a quota of cpu x period in every period."""
+    (cgroup / "cpu.max").write_text(f"{round(cpu * period_us)} {period_us}\n")
 
 
 def fetch(url: str, timeout_s: float = 0.5) -> str:
@@ -140,6 +144,7 @@ def run(
     history = {name: deque() for name in tasks}
     if cgroup is not None:
         write_cpu_max(cgroup, controller.cpu)
+    full_window_s = window_s - interval_s / 2  # steps are not exactly interval_s apart
     last_step = None if duration_s is None else math.floor(duration_s / interval_s + 1e-9)
     start = clock()
     steps = 0
@@ -147,6 +152,7 @@ def run(
         now = clock() - start
         row = {"t_s": round(now, 3)}
         latencies = []
+        waiting = False
         for name, url in tasks.items():
             try:
                 bounds, counts = parse_histogram(read(url))
@@ -156,16 +162,21 @@ def run(
                 continue
             snapshots = history[name]
             snapshots.append(Snapshot(now, bounds, counts))
-            while len(snapshots) > 1 and now - snapshots[1].t_s >= window_s:
+            while len(snapshots) > 1 and now - snapshots[1].t_s >= full_window_s:
                 snapshots.popleft()
-            old = snapshots[0] if len(snapshots) > 1 else None
-            p95, scans = window_quantile(old, snapshots[-1], 0.95) if old else (None, 0)
+            p95, scans = window_quantile(snapshots[0], snapshots[-1], 0.95)
+            if now - snapshots[0].t_s < full_window_s:
+                waiting = True  # logged, but not used for a decision
             latencies.append(p95)
             row[f"{name}_p95_ms"] = "" if p95 is None else round(p95 * 1000, 4)
             row[f"{name}_scans"] = scans
-        row["action"] = controller.step(latencies)
-        if cgroup is not None and row["action"] != "hold":
+        row["action"] = "wait" if waiting else controller.step(latencies)
+        if cgroup is not None and row["action"] in ("decrease", "increase"):
             write_cpu_max(cgroup, controller.cpu)
+        if row["action"] == "decrease":
+            for snapshots in history.values():  # start a new window from this moment
+                while len(snapshots) > 1:
+                    snapshots.popleft()
         row["cpu"] = controller.cpu
         if log is not None:
             log(row)
