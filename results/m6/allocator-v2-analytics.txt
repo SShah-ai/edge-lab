@@ -1,0 +1,2 @@
+bogo-ops:628612
+bogo-ops-per-second-real-time:1047.626287
