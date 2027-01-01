@@ -1,0 +1,6 @@
+# Check both laptops before installing k3s. Changes nothing and needs no root:
+#     ansible-playbook preflight.yml
+- name: Check both laptops
+  hosts: all
+  roles:
+    - preflight

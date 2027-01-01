@@ -1,0 +1,6 @@
+# What a node needs before k3s is installed.
+preflight_ubuntu_version: "26.04"
+preflight_min_disk_gb: 20
+preflight_kernel_modules: [overlay, br_netfilter, vxlan, sch_netem, sch_prio, cls_u32]
+# API server, its local load balancer, flannel VXLAN, kubelet and the other control plane ports.
+preflight_k3s_ports: [6443, 6444, 8472, 10248, 10249, 10250, 10256, 10257, 10259]

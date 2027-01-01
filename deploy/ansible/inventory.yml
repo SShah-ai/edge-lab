@@ -1,0 +1,19 @@
+# The two laptops. No addresses here: "cloud" is a host in ~/.ssh/config, the edge laptop
+# runs Ansible itself, and each node's address is read from the machine at run time.
+# The names become the Kubernetes node names, instead of the machines' hostnames.
+all:
+  children:
+    server:
+      hosts:
+        cloud-site:
+          ansible_host: cloud
+          expected_link: ethernet
+      vars:
+        min_memory_mb: 2000
+    agent:
+      hosts:
+        edge-site:
+          ansible_connection: local
+          expected_link: wifi
+      vars:
+        min_memory_mb: 512

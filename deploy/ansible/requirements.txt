@@ -1,0 +1,2 @@
+# Ansible for deploy/ansible, in its own environment outside the repository.
+ansible-core==2.22.1

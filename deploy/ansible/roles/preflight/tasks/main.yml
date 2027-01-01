@@ -1,0 +1,82 @@
+- name: Check the operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_version'] == preflight_ubuntu_version
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: This needs Ubuntu {{ preflight_ubuntu_version }} with systemd.
+    quiet: true
+
+- name: Check the free memory and disk
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['memory_mb']['nocache']['free'] >= min_memory_mb | int
+      - (ansible_facts['mounts'] | selectattr('mount', 'equalto', '/') | first).size_available >= preflight_min_disk_gb * 1000000000
+    fail_msg: k3s needs {{ min_memory_mb }} MB of free memory and {{ preflight_min_disk_gb }} GB of free disk here.
+    quiet: true
+
+- name: Read the cgroup version
+  ansible.builtin.command: stat -fc %T /sys/fs/cgroup
+  register: preflight_cgroup
+  changed_when: false
+  failed_when: preflight_cgroup.stdout != 'cgroup2fs'
+
+- name: Check the kernel modules
+  ansible.builtin.command: modinfo --field filename {{ item }}
+  loop: "{{ preflight_kernel_modules }}"
+  changed_when: false
+
+- name: Check that the clock is synchronised
+  ansible.builtin.command: timedatectl show --property NTPSynchronized --value
+  register: preflight_clock
+  changed_when: false
+  failed_when: preflight_clock.stdout != 'yes'
+
+# The cluster has to use the planned link: with a USB Ethernet adapter plugged in, the edge
+# laptop would silently leave Wi-Fi.
+- name: Look for a Wi-Fi device behind the default route
+  ansible.builtin.stat:
+    path: /sys/class/net/{{ ansible_facts['default_ipv4']['interface'] }}/wireless
+  register: preflight_wireless
+
+- name: Check the link type
+  ansible.builtin.assert:
+    that: (expected_link == 'wifi') == preflight_wireless.stat.exists
+    fail_msg: The default route does not use {{ expected_link }}.
+    quiet: true
+
+- name: Check that the other node answers
+  ansible.builtin.command: ping -c 3 -W 2 -q {{ hostvars[item]['ansible_facts']['default_ipv4']['address'] }}
+  loop: "{{ ansible_play_hosts | difference([inventory_hostname]) }}"
+  changed_when: false
+
+# k3s itself uses these ports and networks, so they are only checked before it is installed.
+- name: Look for an existing k3s
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: preflight_k3s_binary
+
+- name: Check that the k3s networks are free
+  ansible.builtin.script:
+    cmd: overlap.py {{ cluster_cidr }} {{ service_cidr }}
+    executable: /usr/bin/python3
+  changed_when: false
+  when: not preflight_k3s_binary.stat.exists
+
+- name: List the ports in use
+  ansible.builtin.command: ss -Hltnu
+  register: preflight_sockets
+  changed_when: false
+  when: not preflight_k3s_binary.stat.exists
+
+- name: Check that the k3s ports are free
+  ansible.builtin.assert:
+    that: preflight_sockets.stdout is not search(':' ~ item ~ '\s')
+    fail_msg: Port {{ item }} is in use.
+    quiet: true
+  loop: "{{ preflight_k3s_ports }}"
+  when: not preflight_k3s_binary.stat.exists
+
+- name: Report
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} is ready for k3s {{ k3s_version }}"
